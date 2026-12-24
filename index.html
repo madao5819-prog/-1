@@ -190,6 +190,19 @@
     font-size: 16px;
     padding: 10px 24px;
   }
+  .overlay button.soundBtn {
+    position: absolute;
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    width: 44px;
+    height: 44px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 20px;
+    background: rgba(255,247,230,.15);
+    box-shadow: none;
+  }
   .small { font-size: 13px !important; opacity: .8; }
   .best { color: var(--accent); font-weight: bold; }
 
@@ -216,12 +229,14 @@
   <p class="small">⚠ 赤いエリアは「範囲攻撃」。すぐ逃げろ！</p>
   <p class="small">◀ ▶ ボタンを押す or 画面をなぞって動かす</p>
   <p class="best" id="bestText"></p>
+  <button class="soundBtn">🔊</button>
   <button id="startBtn">スタート</button>
 </div>
 
 <div class="overlay hidden" id="pauseScreen">
   <h1>ひと休み</h1>
   <p>ビールは待ってくれている…</p>
+  <button class="soundBtn">🔊</button>
   <button id="resumeBtn">つづける</button>
   <button class="sub" id="quitBtn">タイトルへ</button>
 </div>
@@ -293,7 +308,8 @@
     },
     { // Lv.4 二次会
       throw: ['二次会だ！', '次の店！', '帰さないぞ', '飲み足りん！', '終電？知らん'],
-      area: ['ダブルで！', '滝2本！'],
+      area: ['もう一軒ぶん！', 'ハイ追加〜！'],
+      double: ['ダブルで！', '滝2本！'],
       intro: ['二次会いくぞ！'],
     },
     { // Lv.5 ハシゴ酒
@@ -405,6 +421,7 @@
   const pick = a => a[Math.floor(Math.random() * a.length)];
   // そのレベルのセリフがなければ、前のレベルのセリフを使う
   function line(kind, L) {
+    if (kind === 'double' && !(LINES[Math.min(L, LINES.length) - 1].double)) kind = 'area';
     for (let i = Math.min(L, LINES.length) - 1; i >= 0; i--) {
       if (LINES[i][kind]) return pick(LINES[i][kind]);
     }
@@ -496,7 +513,9 @@
 
   // ---------- 画面サイズ（縦長スマホは画面いっぱいに） ----------
   let scale = 1;
+  let needsDraw = true;
   function resize() {
+    needsDraw = true;
     const r = field.getBoundingClientRect();
     scale = Math.min(r.width / W, r.height / 560);
     H = Math.round(Math.min(1000, Math.max(560, r.height / scale)));
@@ -518,8 +537,24 @@
 
   // ---------- 音と振動 ----------
   let audio = null;
+  const MUTE_KEY = 'beer-dodge-muted';
+  let muted = false;
+  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (_) {}
+  function showMuted() {
+    document.querySelectorAll('.soundBtn').forEach(b => {
+      b.textContent = muted ? '🔇' : '🔊';
+      b.setAttribute('aria-label', muted ? '音を出す' : '音を消す');
+    });
+  }
+  document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('click', () => {
+    muted = !muted;
+    try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (_) {}
+    showMuted();
+    if (!muted) { unlockAudio(); beep(880, 0.08, 'square', 0.04); }
+  }));
+  showMuted();
   function beep(freq, dur, type = 'square', vol = 0.06, slide = 0) {
-    if (!audio) return;
+    if (!audio || muted) return;
     const t = audio.currentTime;
     const o = audio.createOscillator();
     const g = audio.createGain();
@@ -550,7 +585,8 @@
     if (!audio) {
       try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { audio = null; }
     }
-    if (audio && audio.state === 'suspended') audio.resume();
+    // iPhone は電話やアプリ切り替えのあと 'interrupted' になるので、動いていなければ必ず起こす
+    if (audio && audio.state !== 'running') audio.resume().catch(() => {});
   }
 
   // ---------- 入力 ----------
@@ -659,6 +695,7 @@
   // ---------- ゲーム状態 ----------
   let state = 'title';
   let paused = false;
+  let countdown = 0; // 一時停止から再開するまでの残り秒数
   let player, bosses, beers, areas, particles, popups;
   let dodged, level, throwTimer, areaTimer, levelPause, banner, shake, time, endTimer, deathBy, nextBoss, lastStyle, cleared;
   let volleys, volleyId;
@@ -698,6 +735,7 @@
     reset();
     state = 'play';
     paused = false;
+    countdown = 0;
     startScreen.classList.add('hidden');
     endScreen.classList.add('hidden');
     pauseScreen.classList.add('hidden');
@@ -709,6 +747,7 @@
     reset();
     state = 'title';
     paused = false;
+    countdown = 0;
     showBest();
     pauseScreen.classList.add('hidden');
     endScreen.classList.add('hidden');
@@ -716,13 +755,21 @@
     pauseBtn.classList.remove('show');
   }
 
+  const RESUME_TIME = 1.5;
   function setPaused(p) {
     if (state !== 'play' || !clearScreen.classList.contains('hidden')) return;
-    paused = p;
     pauseScreen.classList.toggle('hidden', !p);
-    if (!p) unlockAudio();
+    if (p) {
+      paused = true;
+      countdown = 0;
+      clearInput();
+    } else if (paused) {
+      // いきなり動き出すと反応できないので、3・2・1 と数えてから再開する
+      countdown = RESUME_TIME;
+      unlockAudio();
+    }
   }
-  function togglePause() { setPaused(!paused); }
+  function togglePause() { setPaused(!paused || countdown > 0); }
 
   $('startBtn').addEventListener('click', start);
   $('retryBtn').addEventListener('click', start);
@@ -736,11 +783,13 @@
   // ---------- スコア・レベル ----------
   const AREA_BONUS = 3;
   const SLIP_BONUS = 2;
-  // 3方向・5方向を全部よけきったときのボーナス
-  const VOLLEY_BONUS = { 3: 2, 5: 5 };
+  // 3杯以上まとめて投げてきたのを全部よけきったときのボーナス（実際に投げてきた数で決まる）
+  const VOLLEY_BONUS = { 3: 2, 4: 4, 5: 5 };
   function addDodge(text, x, y, n = 1, big = false, color) {
     dodged += n;
-    popups.push({ x, y, text, life: big ? 1.1 : 0.7, size: big ? 24 : 16, color: color || (big ? '#e08a00' : undefined) });
+    const kind = big ? 'big' : 'small';
+    popups = popups.filter(p => p.kind !== kind);
+    popups.push({ kind, x, y, text, life: big ? 1.1 : 0.7, size: big ? 24 : 16, color: color || (big ? '#e08a00' : undefined) });
     if (cleared) return;
     if (level < CLEAR_LEVEL && dodged >= levelStart(level + 1)) levelUp(level + 1);
     else if (level >= CLEAR_LEVEL && dodged >= levelStart(CLEAR_LEVEL + 1)) gameClear();
@@ -749,6 +798,10 @@
   // 素戔嗚尊を越えた！（ゲームはそのまま続く）
   function gameClear() {
     cleared = true;
+    // 飛んでいるものを片付ける（同じ瞬間の被弾や、「続ける」直後の理不尽な被弾を防ぐ）
+    beers = [];
+    areas = [];
+    volleys.clear();
     levelPause = 2;
     throwTimer = Math.max(throwTimer, 2);
     areaTimer = Math.max(areaTimer, 3);
@@ -868,7 +921,54 @@
     for (const b of bosses) say(b, line('intro', L), 1.6);
   }
 
+  // ---------- 詰み防止 ----------
+  // 今飛んでいるもの全部に extra（これから投げるビール）と area（これから出す範囲攻撃）を足しても、
+  // 今の位置から動いて生き残れる道が残るかを、少し先の未来まで調べる。
+  // 人の操作には遅れがあるので、足の速さは8割強、当たり判定は少し大きめに見積もる。
+  function survivable(ps, extra, area, wait) {
+    const X0 = 21, DX = 4, N = 90, DT = 1 / 30;
+    const reach = Math.max(1, Math.floor(ps * 0.85 * DT / DX));
+    const cy = player.y - 4;
+    const threats = beers.concat(extra).filter(b => b.y - cy < HIT_HH);
+    const zones = area ? areas.concat(area) : areas;
+    let horizon = 0;
+    for (const b of threats) horizon = Math.max(horizon, (cy + HIT_HH - b.y) / b.vy);
+    for (const a of zones) horizon = Math.max(horizon, a.warn + a.active - a.t);
+    const steps = Math.min(75, Math.ceil(horizon / DT) + 1);
+
+    let cur = new Uint8Array(N);
+    cur[Math.max(0, Math.min(N - 1, Math.round((player.x - X0) / DX)))] = 1;
+    for (let k = 1; k <= steps; k++) {
+      const t = k * DT;
+      let next = cur;
+      if (t > wait) {
+        next = new Uint8Array(N);
+        for (let i = 0; i < N; i++) {
+          if (cur[i]) next.fill(1, Math.max(0, i - reach), Math.min(N, i + reach + 1));
+        }
+      }
+      for (const b of threats) {
+        if (Math.abs(b.y + b.vy * t - cy) >= HIT_HH + 2) continue;
+        const bx = b.x + b.vx * t;
+        const m = HIT_HW + 3 + Math.abs(b.vx) * DT / 2;
+        for (let i = Math.max(0, Math.ceil((bx - m - X0) / DX)); i < N && X0 + i * DX < bx + m; i++) next[i] = 0;
+      }
+      for (const a of zones) {
+        const at = a.t + t;
+        if (at < a.warn - DT || at > a.warn + a.active + DT) continue;
+        for (let i = 0; i < N; i++) {
+          const x = X0 + i * DX;
+          if (next[i] && a.rects.some(([x1, x2]) => x > x1 + 8 && x < x2 - 8)) next[i] = 0;
+        }
+      }
+      if (!next.includes(1)) return false;
+      cur = next;
+    }
+    return true;
+  }
+
   // ---------- 通常攻撃：ビールを投げる ----------
+  // 投げたら true。よけ道がなくなる投げ方しかできないときは投げずに false
   function throwVolley(p) {
     const boss = bosses[nextBoss % bosses.length];
     nextBoss++;
@@ -940,14 +1040,13 @@
           return g <= 0 || g >= GAP;
         });
       });
-      if (!xs.length) return;
+      if (!xs.length) return true;
     }
 
-    const vid = ++volleyId;
-    volleys.set(vid, { n: xs.length, fan: p.fan, left: false, right: false });
-    for (const lx of xs) {
+    const vid = volleyId + 1;
+    const thrown = xs.map(lx => {
       const d = Math.hypot(lx - sx, dy);
-      beers.push({
+      return {
         x: sx, y: sy,
         vx: (lx - sx) / d * p.speed,
         vy: dy / d * p.speed,
@@ -955,18 +1054,23 @@
         spin: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 4),
         vid,
         style: styleFor(level),
-      });
-    }
+      };
+    });
+    if (!survivable(p.playerSpeed, thrown, null, 0)) return false;
+    volleyId = vid;
+    volleys.set(vid, { n: xs.length, size: xs.length, left: false, right: false });
+    beers.push(...thrown);
     boss.windup = 0.25;
     // 前のセリフを読み切る前に次へ変わらないようにする
     if (boss.shoutLife <= 0) say(boss, line('throw', level), 0.7);
     sfx.throw();
+    return true;
   }
 
   // ---------- 範囲攻撃 ----------
   // pour: プレイヤー付近に太いビールの滝。gap: 安全地帯以外ぜんぶビール。
   // 理不尽にならないよう、必ず逃げ道が間に合う位置・幅で出す
-  function startArea(p) {
+  function makeArea(p) {
     const ps = p.playerSpeed;
     const types = ['pour'];
     if (level >= 4) types.push('double');
@@ -1013,9 +1117,21 @@
       safe = [bestC - gw / 2, bestC + gw / 2];
       rects = [[0, safe[0]], [safe[1], W]];
     }
-    areas.push({ rects, safe, t: 0, warn: p.warn, active: 0.6, poured: false, style: styleFor(level) });
-    say(bosses[0], line(safe ? 'gap' : 'area', level), p.warn + 0.3, true);
-    sfx.warn();
+    return { rects, safe, t: 0, warn: p.warn, active: 0.6, poured: false, style: styleFor(level) };
+  }
+
+  // 飛んでいるビールと重なって逃げ道がなくなる置き方は選び直す。全部だめなら false（少し待つ）
+  function startArea(p) {
+    for (let i = 0; i < 8; i++) {
+      const a = makeArea(p);
+      if (!survivable(p.playerSpeed, [], a, 0.2)) continue;
+      areas.push(a);
+      const kind = a.safe ? 'gap' : a.rects.length > 1 ? 'double' : 'area';
+      say(bosses[0], line(kind, level), p.warn + 0.3, true);
+      sfx.warn();
+      return true;
+    }
+    return false;
   }
 
   function inArea(a) {
@@ -1096,10 +1212,11 @@
     if (move !== 0) { player.face = move; player.step += dt * 14; }
 
     // ビールをかけてくる人
+    const edge = 10 + p.sway * 400; // 画面が揺れるレベルでは、顔が端で切れないよう内側で折り返す
     for (const b of bosses) {
       b.x += b.dir * p.bossSpeed * dt;
-      if (b.x > W - b.r - 10) { b.x = W - b.r - 10; b.dir = -1; }
-      if (b.x < b.r + 10) { b.x = b.r + 10; b.dir = 1; }
+      if (b.x > W - b.r - edge) { b.x = W - b.r - edge; b.dir = -1; }
+      if (b.x < b.r + edge) { b.x = b.r + edge; b.dir = 1; }
       if (b.windup > 0) b.windup -= dt;
       if (b.shoutLife > 0) b.shoutLife -= dt;
     }
@@ -1112,18 +1229,21 @@
     throwTimer -= dt;
     if (throwTimer <= 0 && levelPause <= 0 && !calm) {
       if (area) p.fan = 1;
-      throwVolley(p);
-      throwTimer = p.interval * (bosses.length > 1 ? 0.75 : 1) * (area ? 1.8 : 1) + Math.random() * 0.3;
+      throwTimer = throwVolley(p)
+        ? p.interval * (bosses.length > 1 ? 0.75 : 1) * (area ? 1.8 : 1) + Math.random() * 0.3
+        : 0.08; // 少し待って投げ直す
     }
 
     // 範囲攻撃（Lv.2 から）
     if (level >= 2 && levelPause <= 0) {
       areaTimer -= dt;
       if (areaTimer <= 0 && areas.length === 0) {
-        startArea(p);
-        areaTimer = p.areaInterval + Math.random() * 1.5;
+        areaTimer = startArea(p) ? p.areaInterval + Math.random() * 1.5 : 0.15;
       }
     }
+
+    // クリアやゲームオーバーになったら、その場で処理を打ち切る
+    const stopped = () => state !== 'play' || paused;
 
     for (const a of areas) {
       a.t += dt;
@@ -1135,7 +1255,7 @@
           gameOver();
           return;
         }
-        if (Math.random() < 0.6) {
+        if (Math.random() < 36 * dt) {
           const [x1, x2] = a.rects[Math.floor(Math.random() * a.rects.length)];
           addSplash(x1 + Math.random() * (x2 - x1), H - 30, 2, false, a.style);
         }
@@ -1145,6 +1265,7 @@
         if (a.safe) throwTimer = Math.max(throwTimer, 0.5);
         sfx.area();
         addDodge(`範囲よけた！ +${AREA_BONUS}`, Math.max(90, Math.min(W - 90, player.x)), player.y - 80, AREA_BONUS, true);
+        if (stopped()) return;
       }
     }
     areas = areas.filter(a => !a.done);
@@ -1154,7 +1275,7 @@
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.rot += b.spin * dt;
-      if (Math.random() < 0.4) {
+      if (Math.random() < 24 * dt) { // 画面の更新が速いスマホでも量が変わらないように
         particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 30, vy: -20, life: 0.4, max: 0.4, r: 2 + Math.random() * 2, foam: Math.random() < 0.5, d: STYLES[b.style].drink });
       }
       // 人の高さを通過した瞬間に、ビールが左右どちらを通ったか記録
@@ -1176,23 +1297,23 @@
         sfx.dodge();
         if (passed) addSplash(b.x, H - 14, 8, false, b.style);
         addDodge('よけた！', player.x, player.y - 50);
-        if (state !== 'play') return;
+        if (stopped()) return;
         // 同じ投げのビールが全部通り過ぎたとき：
-        //   左右両方を通っていたら「すり抜け」、3方向・5方向なら「よけきり」ボーナス
+        //   左右両方を通っていたら「すり抜け」、3杯以上なら「よけきり」ボーナス
         const v = volleys.get(b.vid);
         if (v && --v.n === 0) {
           volleys.delete(b.vid);
           const slip = v.left && v.right;
-          const volley = VOLLEY_BONUS[v.fan] || 0;
+          const volley = VOLLEY_BONUS[v.size] || 0;
           if (slip || volley) {
             const parts = [];
             if (slip) parts.push('すり抜け');
-            if (volley) parts.push(`${v.fan}連よけ`);
+            if (volley) parts.push(`${v.size}連よけ`);
             const pts = (slip ? SLIP_BONUS : 0) + volley;
             if (slip) sfx.slip(); else sfx.area();
             addDodge(`${parts.join('＋')}！ +${pts}`, Math.max(100, Math.min(W - 100, player.x)), player.y - 95, pts, true,
               slip ? '#2e9e4f' : '#e08a00');
-            if (state !== 'play') return;
+            if (stopped()) return;
           }
         }
       }
@@ -1216,6 +1337,7 @@
     const newBest = dodged > best.score;
     if (newBest) { best = { ...best, score: dodged, level }; saveBest(best); }
     setTimeout(() => {
+      if (state !== 'over') return;
       $('endTitle').textContent = '体験版はここまで！';
       $('endText').innerHTML =
         `Lv.${CFG.maxLevel} クリア！ よけた数：<b>${dodged}</b> 杯<br>` +
@@ -1238,6 +1360,7 @@
     const newBest = dodged > best.score;
     if (newBest) { best = { ...best, score: dodged, level }; saveBest(best); }
     setTimeout(() => {
+      if (state !== 'over') return;
       $('endTitle').textContent = 'ビールまみれ…';
       $('endText').innerHTML =
         (cleared ? '🎉 <b>全制覇達成！</b><br>' : '') +
@@ -1246,7 +1369,7 @@
         `到達：<b>Lv.${level} ${levelName(level)}</b><br>` +
         `<span class="small">ベスト：${best.score}杯（Lv.${best.level}）</span>`;
       endScreen.classList.remove('hidden');
-    }, 1100);
+    }, 800);
   }
 
   // ---------- 描画 ----------
@@ -1314,7 +1437,7 @@
     g.addColorStop(0, rgb(bg.top));
     g.addColorStop(1, rgb(bg.bottom));
     ctx.fillStyle = g;
-    ctx.fillRect(-40, -40, W + 80, H + 80);
+    ctx.fillRect(-70, -70, W + 140, H + 140);
 
     // 神様エリアは星がまたたく
     if (bg.god > 0.05) {
@@ -1330,7 +1453,7 @@
     // 稲妻
     if (lightning > 0) {
       ctx.fillStyle = `rgba(220,230,255,${lightning * 0.35})`;
-      ctx.fillRect(-40, -40, W + 80, H + 80);
+      ctx.fillRect(-70, -70, W + 140, H + 140);
       if (lightning > 0.6) {
         ctx.strokeStyle = `rgba(255,255,255,${lightning})`;
         ctx.lineWidth = 3;
@@ -1366,11 +1489,11 @@
     }
 
     ctx.fillStyle = rgb(bg.floor);
-    ctx.fillRect(-40, H - 30, W + 80, 70);
+    ctx.fillRect(-70, H - 30, W + 140, 100);
     ctx.fillStyle = rgb(bg.floor, -36);
     for (let x = 0; x < W; x += 50) ctx.fillRect(x, H - 30, 2, 30);
     ctx.fillStyle = rgb(bg.floor, 25);
-    ctx.fillRect(-40, H - 30, W + 80, 4);
+    ctx.fillRect(-70, H - 30, W + 140, 4);
   }
 
   // 範囲攻撃：巨大ビール瓶が現れて傾き、ビールを流し込んでくる
@@ -1961,23 +2084,20 @@
     ctx.arc(x, y, boss.r, 0, Math.PI * 2);
     ctx.stroke();
     drawFrameDeco(style, x, y, boss.r);
+  }
 
-    if (boss.shoutLife > 0 && state === 'play') {
-      // 画面の内側に向けて表示し、長いセリフは文字を小さくして収める
-      const right = boss.x > W / 2;
-      const tx = right ? x - boss.r - 6 : x + boss.r + 6;
-      const room = right ? tx - 4 : W - tx - 4;
-      const base = boss.loud ? 22 : 18;
-      ctx.font = `bold ${base}px sans-serif`;
-      const size = Math.max(11, Math.min(base, base * room / ctx.measureText(boss.shout).width));
-      outlinedText(boss.shout, tx, y - 10, size, boss.loud ? '#b8231a' : '#d9412b', right ? 'right' : 'left');
-    }
-    if (state === 'over') {
-      ctx.font = 'bold 22px sans-serif';
-      const size = Math.min(22, 22 * (W - 16) / ctx.measureText(boss.shout).width);
-      const cx = Math.max(ctx.measureText(boss.shout).width * size / 44 + 8, Math.min(W - ctx.measureText(boss.shout).width * size / 44 - 8, x));
-      outlinedText(boss.shout, cx, y + boss.r + 26, size, '#d9412b');
-    }
+  // セリフは全員の顔を描いたあとに重ねる。2人いるときは段をずらして重ならないようにする
+  function drawShout(boss, i) {
+    if (boss.shoutLife <= 0 || state === 'title') return;
+    // 画面の内側に向けて表示し、長いセリフは文字を小さくして収める
+    const right = boss.x > W / 2;
+    const tx = right ? boss.x - boss.r - 6 : boss.x + boss.r + 6;
+    const ty = boss.y + (bosses.length > 1 ? (i === 0 ? -20 : 12) : -10);
+    const room = right ? tx - 4 : W - tx - 4;
+    const base = boss.loud || state === 'over' ? 22 : 18;
+    ctx.font = `bold ${base}px sans-serif`;
+    const size = Math.max(11, Math.min(base, base * room / ctx.measureText(boss.shout).width));
+    outlinedText(boss.shout, tx, ty, size, boss.loud ? '#b8231a' : '#d9412b', right ? 'right' : 'left');
   }
 
   function drawBeer(b) {
@@ -2345,21 +2465,26 @@
     if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     // 高レベルは酔っぱらって画面がゆらゆら
     const sway = state === 'play' ? params(level, 0).sway : 0;
+    // 主人公の高さを中心に回すので、指の位置と主人公の位置はずれない
+    ctx.save();
     if (sway) {
-      ctx.translate(W / 2, H / 2);
+      ctx.translate(W / 2, player.y);
       ctx.rotate(Math.sin(time * 1.3) * sway);
-      ctx.translate(-W / 2, -H / 2);
+      ctx.translate(-W / 2, -player.y);
     }
     drawBackground();
     drawAreas();
     for (const b of bosses) drawBoss(b);
+    bosses.forEach(drawShout);
     for (const b of beers) drawBeer(b);
     drawPlayer();
     drawParticles();
+    ctx.restore();
     if (state !== 'title') drawHUD();
+    if (countdown > 0) outlinedText(String(Math.ceil(countdown / RESUME_TIME * 3)), W / 2, H * 0.45, 90, '#e08a00');
     if (state === 'over' && endTimer < 0.5) {
       ctx.fillStyle = `rgba(${drinkOf(lastStyle).rgb},${0.5 * (1 - endTimer / 0.5)})`;
-      ctx.fillRect(-40, -40, W + 80, H + 80);
+      ctx.fillRect(-70, -70, W + 140, H + 140);
     }
     ctx.restore();
   }
@@ -2495,8 +2620,14 @@
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
+    if (countdown > 0) {
+      countdown -= dt;
+      if (countdown <= 0) paused = false;
+      needsDraw = true;
+    }
     if (!paused) update(dt);
-    draw();
+    // 止まっている間は描き直さない（電池の節約）
+    if (!paused || needsDraw) { draw(); needsDraw = false; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -13,6 +13,11 @@ const FILES = [
 ];
 const NETWORK_TIMEOUT = 3000;
 
+// 保存場所（caches）は、同じサイトの仲間内版・体験版・製品版で共有されている。
+// ほかの版の保存を消さないよう、自分の古いバージョン（名前が同じで v の番号だけ違うもの）だけを選ぶ
+const BASE = CACHE.replace(/v\d+$/, '');
+const isMyOld = k => k !== CACHE && k.startsWith(BASE) && /^v\d+$/.test(k.slice(BASE.length));
+
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
   self.skipWaiting();
@@ -21,7 +26,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(isMyOld).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -32,7 +37,8 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const fromNetwork = fetch(req).then(res => {
+    // no-cache：ブラウザが覚えている古い版で済ませず、更新がないか毎回たしかめる
+    const fromNetwork = fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) cache.put(req, res.clone());
       return res;
     });
