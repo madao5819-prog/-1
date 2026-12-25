@@ -190,7 +190,7 @@
     font-size: 16px;
     padding: 10px 24px;
   }
-  .overlay button.soundBtn {
+  .overlay button.soundBtn, .overlay button.settingsBtn {
     position: absolute;
     top: calc(10px + env(safe-area-inset-top));
     right: calc(10px + env(safe-area-inset-right));
@@ -203,6 +203,29 @@
     background: rgba(255,247,230,.15);
     box-shadow: none;
   }
+  .overlay button.settingsBtn { right: auto; left: calc(10px + env(safe-area-inset-left)); }
+
+  /* 操作感度の設定。遊ぶ画面と同じ幅で試せるようにする */
+  #settingsScreen { z-index: 15; background: var(--bg); }
+  #settingsScreen h1 { font-size: 30px; }
+  .sensValue { font-size: 30px !important; font-weight: bold; color: var(--accent); }
+  #sensRow { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 340px; }
+  #sensRow input { flex: 1; min-width: 0; height: 44px; accent-color: var(--accent); touch-action: none; }
+  .overlay #sensRow button { flex: none; width: 48px; height: 48px; min-width: 0; margin: 0; padding: 0; box-shadow: none; font-size: 24px; }
+  #tryBox { align-self: stretch; margin: 0 -24px; }
+  #tryField {
+    position: relative; height: 110px; touch-action: none; overflow: hidden;
+    background: rgba(255,247,230,.1); border-bottom: 4px solid rgba(255,247,230,.35);
+  }
+  #tryField span { position: absolute; inset: 14px 0 auto; font-size: 13px; opacity: .7; pointer-events: none; }
+  #tryMan { position: absolute; left: 0; bottom: 0; width: 8.5%; height: 50px; pointer-events: none; }
+  #tryMan::before, #tryMan::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); }
+  #tryMan::before { bottom: 0; width: 70%; height: 28px; border-radius: 8px 8px 4px 4px; background: #3a8ee6; }
+  #tryMan::after { bottom: 25px; width: 24px; height: 24px; border-radius: 50%; background: #ffd7b0; border-top: 9px solid #3a2410; box-sizing: border-box; }
+  #tryPads { display: flex; gap: 12px; padding: 8px 12px 0; }
+  .overlay #tryPads button { flex: 1; min-width: 0; height: 48px; margin: 0; padding: 0; border-radius: 14px; font-size: 20px; background: rgba(255,247,230,.16); color: var(--accent); box-shadow: none; touch-action: none; }
+  .overlay #tryPads button.on { background: var(--accent); color: var(--ink); }
+
   /* 3D / 2D の切り替え（3D版だけに出る） */
   #viewSwitch { display: flex; padding: 3px; border-radius: 999px; background: rgba(255,247,230,.14); }
   #viewSwitch[hidden] { display: none; }
@@ -213,6 +236,16 @@
   .overlay #viewSwitch button[aria-pressed="true"] { background: var(--panel); color: var(--ink); }
   .small { font-size: 13px !important; opacity: .8; }
   .best { color: var(--accent); font-weight: bold; }
+
+  /* 縦の短いスマホ（iPhone SE など）でも、タイトルと設定が1画面に収まるように */
+  @media (max-height: 620px) and (orientation: portrait) {
+    #startScreen { gap: 8px; }
+    #startScreen .face { width: 96px; height: 96px; }
+    #startScreen h1 { font-size: 34px; }
+    #startScreen p { font-size: 14px; line-height: 1.5; }
+    #settingsScreen { gap: 8px; }
+    #tryField { height: 90px; }
+  }
 
   #rotate { display: none; }
   @media (orientation: landscape) and (max-height: 500px) {
@@ -238,6 +271,7 @@
   <p class="small">◀ ▶ ボタンを押す or 画面をなぞって動かす</p>
   <p class="best" id="bestText"></p>
   <button class="soundBtn">🔊</button>
+  <button class="settingsBtn" aria-label="操作感度の設定">⚙️</button>
   <button id="startBtn">スタート</button>
   <div id="viewSwitch" role="group" aria-label="画面の切り替え" hidden>
     <button data-view="3d">3D</button><button data-view="2d">2D</button>
@@ -248,6 +282,7 @@
   <h1>ひと休み</h1>
   <p>ビールは待ってくれている…</p>
   <button class="soundBtn">🔊</button>
+  <button class="settingsBtn" aria-label="操作感度の設定">⚙️</button>
   <button id="resumeBtn">つづける</button>
   <button class="sub" id="quitBtn">タイトルへ</button>
 </div>
@@ -268,6 +303,23 @@
   <p id="clearText"></p>
   <button id="continueBtn">無限の宴へ（続ける）</button>
   <button class="sub" id="clearTitleBtn">タイトルへ</button>
+</div>
+
+<div class="overlay hidden" id="settingsScreen">
+  <h1>操作感度</h1>
+  <p class="sensValue" id="sensValue"></p>
+  <div id="sensRow">
+    <button id="sensDown" aria-label="感度を下げる">−</button>
+    <input type="range" id="sensRange" min="50" max="200" step="10" aria-label="操作感度">
+    <button id="sensUp" aria-label="感度を上げる">＋</button>
+  </div>
+  <p class="small">高いほど、少しの指の動きで大きく動く</p>
+  <div id="tryBox">
+    <div id="tryField"><span>ここをなぞって試せる</span><i id="tryMan"></i></div>
+    <div id="tryPads"><button data-dir="-1" aria-label="左へ試す">◀</button><button data-dir="1" aria-label="右へ試す">▶</button></div>
+  </div>
+  <button id="settingsClose">これでOK</button>
+  <button class="sub" id="sensReset">標準（100%）に戻す</button>
 </div>
 
 <div class="overlay" id="rotate">
@@ -528,6 +580,7 @@
   const INTERVALS = { 5: 0.7, 6: 0.75, 7: 0.72, 8: 0.69, 9: 0.66, 10: 0.63, 11: 0.6, 12: 0.58, 13: 0.56, 14: 0.54,
                       15: 0.24, 16: 0.2, 17: 0.16 };
   const GOD_LEVEL = 15;
+  const runSpeed = L => 440 + Math.min(L, 10) * 10;
   function params(L, inLevel) {
     return {
       speed: Math.min(980, baseSpeed(L) + Math.min(inLevel, 10) * 4),
@@ -542,7 +595,8 @@
       bossSpeed: 70 + L * 20,
       areaInterval: Math.max(3.2, 8 - L * 0.5),
       warn: Math.max(0.75, 1.3 - L * 0.06),
-      playerSpeed: 440 + Math.min(L, 10) * 10,
+      // よけられる攻撃かどうかの計算に使う速さ。感度を下げた人には、その速さでもよけられる攻撃だけを出す
+      playerSpeed: runSpeed(L) * Math.min(1, speedMul()),
       sway: L >= 7 ? Math.min(0.05, (L - 6) * 0.012) : 0,
     };
   }
@@ -629,6 +683,25 @@
   // ---------- 入力 ----------
   // 指（ポインター）ごとに入力を管理し、最後に触れた指・キーを優先する。
   // ◀▶ を同時に押しても止まらず、指を滑らせれば向きが切り替わる。
+  // 操作感度（1 が標準。0.5〜2）
+  //   なぞり：指を置くとその位置へ走り、そこから動かした分は sens 倍だけ進む
+  //   ボタン：走る速さが変わる（変わりすぎないよう、感度の半分だけ効かせる）
+  const SENS_KEY = 'beer-dodge-sens';
+  const SENS_MIN = 0.5, SENS_MAX = 2;
+  const clampSens = v => Math.max(SENS_MIN, Math.min(SENS_MAX, Math.round(v * 10) / 10 || 1));
+  let sens = 1;
+  try { sens = clampSens(parseFloat(localStorage.getItem(SENS_KEY) || '1')); } catch (_) {}
+  const speedMul = () => 1 + (sens - 1) * 0.5;
+  // なぞり中の目標位置。t.off は、感度のぶん指の位置からずれた量
+  function dragTarget(t, raw, min, max) {
+    if (sens === 1 && !t.off) return raw;
+    const x = Math.max(min, Math.min(max, raw + t.off));
+    t.off = x - raw; // 端で行き過ぎた分は捨てる（折り返したらすぐ戻れるように）
+    return x;
+  }
+  // from から target へ、1コマで進める距離 step まで近づく（行き過ぎてプルプルしない）
+  const approach = (from, target, step) => Math.abs(target - from) <= step ? target : from + Math.sign(target - from) * step;
+
   const touches = new Map();
   let inputOrder = 0;
   const keys = { left: 0, right: 0 };
@@ -641,7 +714,10 @@
   window.addEventListener('keydown', e => {
     const side = keySide(e.key);
     if (side && !keys[side]) keys[side] = ++inputOrder;
-    if (e.key === 'Escape' || e.key === 'p') togglePause();
+    if (e.key === 'Escape' || e.key === 'p') {
+      if ($('settingsScreen').classList.contains('hidden')) togglePause();
+      else $('settingsClose').click();
+    }
   });
   window.addEventListener('keyup', e => {
     const side = keySide(e.key);
@@ -687,13 +763,20 @@
   // 画面をなぞると指の位置へ動く
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
-    touches.set(e.pointerId, { kind: 'drag', clientX: e.clientX, x: toGameX(e.clientX), order: ++inputOrder });
+    touches.set(e.pointerId, { kind: 'drag', clientX: e.clientX, x: toGameX(e.clientX), off: 0, order: ++inputOrder });
     capture(canvas, e.pointerId);
   });
   canvas.addEventListener('pointermove', e => {
     const t = touches.get(e.pointerId);
-    if (t && t.kind === 'drag') { t.clientX = e.clientX; t.x = toGameX(e.clientX); }
+    if (t && t.kind === 'drag') {
+      t.off += (toGameX(e.clientX) - toGameX(t.clientX)) * (sens - 1);
+      t.clientX = e.clientX;
+      t.x = playerTarget(t);
+    }
   });
+
+  const playerMin = () => player.w / 2 + 4, playerMax = () => W - player.w / 2 - 4;
+  const playerTarget = t => dragTarget(t, toGameX(t.clientX), playerMin(), playerMax());
 
   function endTouch(e) {
     if (touches.delete(e.pointerId)) updatePadVisual();
@@ -1287,14 +1370,13 @@
 
     // プレイヤー
     const move = inputDir();
-    const step = p.playerSpeed * dt;
     const ctl = activeInput();
     // 3D はカメラが少し動くので、指の位置を毎回計算し直す
-    if (view && ctl && ctl.clientX !== undefined) ctl.x = toGameX(ctl.clientX);
-    // なぞり操作は指の位置にピタッと止まる（行き過ぎてプルプルしない）
-    if (ctl && ctl.kind === 'drag' && Math.abs(ctl.x - player.x) <= step) player.x = ctl.x;
-    else player.x += move * step;
-    player.x = Math.max(player.w / 2 + 4, Math.min(W - player.w / 2 - 4, player.x));
+    if (ctl && ctl.clientX !== undefined) ctl.x = playerTarget(ctl);
+    // なぞり操作は、感度を下げても指に置いていかれないよう、標準より遅くはしない
+    if (ctl && ctl.kind === 'drag') player.x = approach(player.x, ctl.x, runSpeed(level) * Math.max(1, speedMul()) * dt);
+    else player.x += move * runSpeed(level) * speedMul() * dt;
+    player.x = Math.max(playerMin(), Math.min(playerMax(), player.x));
     if (move !== 0) { player.face = move; player.step += dt * 14; }
 
     // ビールをかけてくる人
@@ -2747,6 +2829,65 @@
       setFace(CFG.face);
       refreshReset();
     });
+  }
+
+  // ---------- 操作感度の設定（その場で試せる） ----------
+  {
+    const screen = $('settingsScreen'), range = $('sensRange'), tryField = $('tryField'), man = $('tryMan');
+    const TRY_MIN = 21, TRY_MAX = W - 21; // 本番と同じ、幅400の世界で動かす
+    let open = false, x = W / 2, drag = null, dir = 0, last = 0;
+    const toX = clientX => { const r = tryField.getBoundingClientRect(); return (clientX - r.left) / r.width * W; };
+    function setSens(v) {
+      sens = clampSens(v);
+      range.value = Math.round(sens * 100);
+      $('sensValue').textContent = `${Math.round(sens * 100)}%` + (sens === 1 ? '（標準）' : '');
+      try { localStorage.setItem(SENS_KEY, String(sens)); } catch (_) {}
+    }
+    function tick(now) {
+      if (!open) return;
+      const dt = Math.min(0.033, (now - last) / 1000);
+      last = now;
+      const speed = runSpeed(1) * dt;
+      if (drag) x = approach(x, dragTarget(drag, toX(drag.clientX), TRY_MIN, TRY_MAX), speed * Math.max(1, speedMul()));
+      else x += dir * speed * speedMul();
+      x = Math.max(TRY_MIN, Math.min(TRY_MAX, x));
+      man.style.left = `calc(${x / W * 100}% - 4.25%)`;
+      requestAnimationFrame(tick);
+    }
+    function release() {
+      drag = null; dir = 0;
+      document.querySelectorAll('#tryPads button').forEach(b => b.classList.remove('on'));
+    }
+    document.querySelectorAll('.settingsBtn').forEach(b => b.addEventListener('click', () => {
+      setSens(sens);
+      release();
+      x = W / 2; open = true; last = performance.now();
+      screen.classList.remove('hidden');
+      requestAnimationFrame(tick);
+    }));
+    $('settingsClose').addEventListener('click', () => { open = false; screen.classList.add('hidden'); });
+    range.addEventListener('input', () => setSens(range.value / 100));
+    $('sensDown').addEventListener('click', () => setSens(sens - 0.1));
+    $('sensUp').addEventListener('click', () => setSens(sens + 0.1));
+    $('sensReset').addEventListener('click', () => setSens(1));
+    tryField.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      drag = { id: e.pointerId, clientX: e.clientX, off: 0 };
+      try { tryField.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    tryField.addEventListener('pointermove', e => {
+      if (!drag || drag.id !== e.pointerId) return;
+      drag.off += (toX(e.clientX) - toX(drag.clientX)) * (sens - 1);
+      drag.clientX = e.clientX;
+    });
+    document.querySelectorAll('#tryPads button').forEach(b => b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      release();
+      dir = +b.dataset.dir;
+      b.classList.add('on');
+    }));
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
   }
 
   // ---------- ループ ----------
