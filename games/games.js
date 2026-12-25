@@ -16,7 +16,6 @@ window.GAMES = [
     icon: '../icon-192.png',
     color: '#f2a516',
     added: '2026-12-25',
-    extra: [{ label: '3D版で遊ぶ', id: 'beer3d', url: '../3d/' }],
   },
   {
     id: 'enseki',
