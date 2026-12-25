@@ -266,6 +266,19 @@
 
 <script src="view3d.js?v=d8f2c90a9c"></script>
 <script>window.GAME_CONFIG = {"variant": "3d", "face": "face.jpg"};
+
+(() => { try {
+  const FROM = 'beer-dodge-best', TO = 'beer-dodge-best-3d', DONE = 'beer-dodge-3d-carried';
+  if (localStorage.getItem(DONE)) return;
+  const a = JSON.parse(localStorage.getItem(FROM)), b = JSON.parse(localStorage.getItem(TO)) || {};
+  const score = r => r.score || r.dodged || 0;
+  if (a) {
+    const top = score(a) > score(b) ? a : b;
+    localStorage.setItem(TO, JSON.stringify({ score: score(top), level: top.level || 1,
+      cleared: !!(a.cleared || b.cleared), clears: (a.clears || 0) + (b.clears || 0) }));
+  }
+  localStorage.setItem(DONE, '1');
+} catch (_) {} })();
 </script>
 <script>
 (() => {

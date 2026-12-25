@@ -6,6 +6,7 @@ const FILES = [
   './',
   './index.html',
   './face.jpg',
+  './view3d.js',
   './icon-192.png',
   './icon-512.png',
   './apple-touch-icon.png',
