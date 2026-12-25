@@ -140,6 +140,19 @@
   .photoRow { display: flex; align-items: center; gap: 14px; width: min(100%, 330px); text-align: left; }
   .photoRow .avatar { flex: none; width: 84px; height: 84px; }
   .photoRow .chips { justify-content: flex-start; margin-top: 8px; }
+  #sensScreen { background: var(--bg); z-index: 24; }
+  #sensScreen h1 { font-size: 30px; }
+  @media (max-height: 640px) { #sensScreen { gap: 9px; padding-block: 12px; } #startScreen .small { font-size: 12px !important; } }
+  @media (max-width: 340px) { .overlay { padding-inline: 14px; } .chips { gap: 6px; } #startScreen .chips button { padding-inline: 8px; } }
+  .slide { width: min(100%, 320px); display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; font-weight: bold; }
+  .slide output { justify-self: end; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .slide input { grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: var(--accent); }
+  .slide small { font-weight: normal; opacity: .8; }
+  .slide small:last-child { text-align: right; }
+  /* 練習スペース：ここをなぞると、本番と同じ動きで車が動く */
+  #tryPad { position: relative; width: min(100%, 340px); height: 150px; flex: none; overflow: hidden; border-radius: 18px; background: #5d6169; border: 8px solid #dcdcd4; border-width: 0 8px; touch-action: none; }
+  #tryPad p { position: absolute; inset: auto 0 6px; font-size: 13px; opacity: .85; pointer-events: none; }
+  #tryCar { position: absolute; left: 50%; top: 34px; width: 34px; height: 51px; margin-left: -17px; pointer-events: none; }
   #cropScreen { background: var(--bg); z-index: 25; }
   #cropScreen h1 { font-size: 26px; }
   #cropCanvas { width: 260px; height: 260px; border-radius: 50%; border: 5px solid var(--pink); touch-action: none; background: #222; }
@@ -206,6 +219,7 @@
   <div class="chips">
     <button class="sub" id="photoBtn">📷 写真</button>
     <button class="sub" id="viewBtn" hidden></button>
+    <button class="sub sensBtn">🎚 感度</button>
     <button class="sub soundBtn"></button>
   </div>
 </div>
@@ -226,6 +240,17 @@
   <button id="photoClose">とじる</button>
 </div>
 
+<div class="overlay hidden" id="sensScreen">
+  <h1>操作の感度</h1>
+  <label class="slide">ハンドル<output id="steerOut"></output>
+    <input type="range" id="steerRange" min="0.5" max="2" step="0.1"><small>ゆっくり</small><small>きびきび</small></label>
+  <label class="slide">ジャンプ（はじき）<output id="flickOut"></output>
+    <input type="range" id="flickRange" min="0.5" max="2" step="0.1"><small>大きくはじく</small><small>軽くはじく</small></label>
+  <div id="tryPad"><img id="tryCar" alt=""><p>ここをなぞって・はじいて試せます</p></div>
+  <button id="sensClose">これでOK</button>
+  <button class="sub" id="sensReset">もとにもどす</button>
+</div>
+
 <div class="overlay hidden" id="cropScreen">
   <h1>顔の位置を合わせよう</h1>
   <p class="small">ドラッグで移動、スライダーで拡大<br>写真はこの端末の中だけに保存します</p>
@@ -239,7 +264,7 @@
   <h1>信号待ち</h1>
   <p>相手は待ってくれている…たぶん</p>
   <button id="resumeBtn">つづける</button>
-  <div class="chips"><button class="sub soundBtn"></button></div>
+  <div class="chips"><button class="sub sensBtn">🎚 感度</button><button class="sub soundBtn"></button></div>
   <button class="sub" id="quitBtn">タイトルへ</button>
 </div>
 
@@ -302,7 +327,7 @@
   const TURBO_MAX = 3;
   const NEAR_PX = 10;      // タイヤと縁石のすき間がこれ以内で「ギリギリ！」
   const HEART_TURBO = 1.2; // ハートを取ったときのターボ（秒）
-  const DRAG_GAIN = 1.2;   // 指を動かした幅の何倍、車を動かすか
+  const DRAG_GAIN = 1.2;   // 指を動かした幅の何倍、車を動かすか（感度 1.0 のとき）
   const JUMP_T = 0.66;     // ジャンプで浮いている時間（秒）
   const JUMP_H = 50;       // ジャンプの高さ（px）
   const JUMP_COOL = 1.1;   // 着地してから、次に跳べるまで（秒）
@@ -1074,12 +1099,30 @@
     if (side) keys[side] = 0;
   });
 
+  // 感度。steer：指の動きに対して車が動く大きさ / flick：ジャンプのはじきやすさ。1 がふつう
+  const readSens = name => clamp(parseFloat(load(name)) || 1, 0.5, 2);
+  const sens = { steer: readSens('steer'), flick: readSens('flick') };
+
   function toGameX(clientX) {
     const r = canvas.getBoundingClientRect();
     return (clientX - r.left) / scale;
   }
   function capture(el, id) {
     try { el.setPointerCapture(id); } catch (_) {}
+  }
+
+  // 上へ素早くはじいたか。直前 0.16 秒の動きの向きと速さで見分ける
+  // （重いスマホでは指の情報がまばらに届くので、短くしすぎると見逃す）
+  function flicked(t, e) {
+    // 指が止まっていた時間は、はじきの速さに入れない
+    const last = t.trail[t.trail.length - 1];
+    if (e.timeStamp - last[0] > 90) last[0] = e.timeStamp - 50;
+    t.trail.push([e.timeStamp, e.clientX, e.clientY]);
+    while (t.trail.length > 2 && e.timeStamp - t.trail[0][0] > 160) t.trail.shift();
+    const [ot, ox, oy] = t.trail[0], up = oy - e.clientY, speed = up / Math.max(1, e.timeStamp - ot);
+    if (!t.flicked && up > 24 / sens.flick && speed > 0.22 / sens.flick && up > Math.abs(e.clientX - ox) * 1.2) return t.flicked = true;
+    if (t.flicked && up < 6) t.flicked = false;
+    return false;
   }
 
   // 画面のどこをなぞっても効くように、ゲーム画面の外側（左右の余白）も含めて受ける
@@ -1096,15 +1139,9 @@
     const t = touches.get(e.pointerId);
     if (!t || t.kind !== 'drag') return;
     const px = toGameX(e.clientX);
-    t.x = clamp(t.x + (px - t.px) * DRAG_GAIN, 8, W - 8);
+    t.x = clamp(t.x + (px - t.px) * DRAG_GAIN * sens.steer, 8, W - 8);
     t.px = px;
-    // 上へ素早くはじいたらジャンプ。直前 0.16 秒の動きの向きと速さで見分ける
-    // （重いスマホでは指の情報がまばらに届くので、短くしすぎると見逃す）
-    t.trail.push([e.timeStamp, e.clientX, e.clientY]);
-    while (t.trail.length > 2 && e.timeStamp - t.trail[0][0] > 160) t.trail.shift();
-    const [ot, ox, oy] = t.trail[0], up = oy - e.clientY, speed = up / Math.max(1, e.timeStamp - ot);
-    if (!t.flicked && up > 24 && speed > 0.22 && up > Math.abs(e.clientX - ox) * 1.2) { t.flicked = true; jump(); }
-    else if (t.flicked && up < 6) t.flicked = false;
+    if (flicked(t, e)) jump();
   });
 
   // 残っている指は、今の車の位置から動かし直す（前の目標へ急に戻らないように）
@@ -2588,6 +2625,58 @@
     c.scale(4, 4);
     drawCar(c, 21, 32);
     $('titleCar').src = cv.toDataURL();
+  })();
+
+  // ---------- 感度の調整 ----------
+  (() => {
+    const screen = $('sensScreen'), pad = $('tryPad'), one = $('tryCar');
+    const sliders = [['steer', $('steerRange'), $('steerOut')], ['flick', $('flickRange'), $('flickOut')]];
+    let x = W / 2, hop = 0, finger = null, id = null;
+    const place = () => {
+      one.style.transform = `translate(${(x - W / 2) / W * pad.clientWidth}px, ${-26 * Math.sin(hop * Math.PI)}px) scale(${1 + 0.3 * Math.sin(hop * Math.PI)})`;
+    };
+    const show = () => sliders.forEach(([name, range, out]) => { range.value = sens[name]; out.textContent = sens[name].toFixed(1) + ' 倍'; });
+    function set(name, value) {
+      sens[name] = value;
+      store(name, value === 1 ? null : String(value));
+      show();
+    }
+    function hopFrame() {
+      hop = Math.max(0, hop - 1 / 40);
+      place();
+      if (hop > 0) requestAnimationFrame(hopFrame);
+    }
+    document.querySelectorAll('.sensBtn').forEach(b => b.addEventListener('click', () => {
+      x = W / 2;
+      show();
+      screen.classList.remove('hidden');
+      place();
+    }));
+    sliders.forEach(([name, range]) => range.addEventListener('input', () => set(name, parseFloat(range.value))));
+    $('sensReset').addEventListener('click', () => sliders.forEach(([name]) => set(name, 1)));
+    $('sensClose').addEventListener('click', () => screen.classList.add('hidden'));
+    pad.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      id = e.pointerId;
+      finger = { px: toGameX(e.clientX), trail: [[e.timeStamp, e.clientX, e.clientY]], flicked: false };
+      capture(pad, id);
+    });
+    pad.addEventListener('pointermove', e => {
+      if (!finger || e.pointerId !== id) return;
+      const px = toGameX(e.clientX);
+      x = clamp(x + (px - finger.px) * DRAG_GAIN * sens.steer, 26, W - 26);
+      finger.px = px;
+      if (flicked(finger, e) && hop === 0) { hop = 1; unlockAudio(); sfx.jump(); hopFrame(); }
+      place();
+    });
+    for (const type of ['pointerup', 'pointercancel']) pad.addEventListener(type, () => { finger = null; });
+    // 練習用の車の絵（真上から見たところ）
+    const cv = document.createElement('canvas');
+    cv.width = 168; cv.height = 252;
+    const c = cv.getContext('2d');
+    c.scale(4, 4);
+    drawCar(c, 21, 32);
+    one.src = cv.toDataURL();
   })();
 
   // ---------- 写真えらび ----------
