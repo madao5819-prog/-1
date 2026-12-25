@@ -1,6 +1,7 @@
 #!/bin/sh
 # えんせきよけの最新版を、このサイトの enseki/ に写す。
 # えんせきよけ本体はリポジトリ madao5819-prog/- のブランチ enseki-yoke-design にある（非公開）。
+# 写したあと、相手の写真（ビールよけの face.jpg）とリンクの設定を入れる。
 # 使い方（このリポジトリのいちばん上で）: sh games/tools/update-enseki.sh
 set -eu
 SRC_REPO=https://github.com/madao5819-prog/-
@@ -11,6 +12,11 @@ git clone --quiet --depth 1 --branch "$SRC_BRANCH" "$SRC_REPO" "$TMP/src"
 mkdir -p "$ROOT/enseki/vendor"
 cp "$TMP/src/index.html" "$TMP/src/view3d.js" "$ROOT/enseki/"
 cp "$TMP/src/vendor/three.min.js" "$TMP/src/vendor/three-LICENSE.txt" "$ROOT/enseki/vendor/"
+# 友達用の設定：相手の写真をビールよけと同じ顔写真にし、「タイムを送る」のリンクを一覧ページにする
+cp "$ROOT/face.jpg" "$ROOT/enseki/partner.jpg"
+CONFIG='<script>window.GAME_CONFIG = {"partner": "partner.jpg", "shareUrl": "https://madao5819-prog.github.io/-1/games/#enseki"};</script>'
+grep -c '<body>' "$ROOT/enseki/index.html" | grep -qx 1 || { echo "<body> が1つではないので設定を入れられません"; exit 1; }
+sed -i "s|<body>|<body>\n$CONFIG|" "$ROOT/enseki/index.html"
 echo "copied from $SRC_BRANCH @ $(git -C "$TMP/src" rev-parse --short HEAD)" > "$ROOT/enseki/VERSION.txt"
 rm -r "$TMP/src"
 rmdir "$TMP"

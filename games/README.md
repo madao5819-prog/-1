@@ -13,7 +13,7 @@
 | `games.js` | ゲームの一覧。ここを書き換えるとゲームが増える |
 | `manifest.webmanifest`・`icon-*.png`・`apple-touch-icon.png` | ホーム画面に置いたときの名前とアイコン |
 | `icons/` | ゲームごとのアイコン（自前のアイコンがないゲーム用） |
-| `tools/update-enseki.sh` | えんせきよけの最新版を `../enseki/` に写す |
+| `tools/update-enseki.sh` | えんせきよけの最新版を `../enseki/` に写し、相手の写真（ビールよけの `face.jpg`）を入れる |
 
 ## ゲームの足し方
 
@@ -25,6 +25,6 @@
 
 ## 更新の仕方
 
-- **ビールよけ**: `/-1/` をそのまま開いているので、ビールよけ側で公開すれば一覧からも自動で最新になる（2026-12-25に3D版へ差し替え予定）。
-- **えんせきよけ**: 本体は非公開リポジトリ `madao5819-prog/-`（ブランチ `enseki-yoke-design`）。更新したら、このリポジトリのいちばん上で `sh games/tools/update-enseki.sh` を実行して push する。どの版を写したかは `enseki/VERSION.txt` に残る。えんせきよけを別の場所で公開するようになったら、`games.js` の `url` をその場所に変えるだけでよい。
+- **ビールよけ**: `/-1/` をそのまま開いているので、ビールよけ側で公開すれば一覧からも自動で最新になる（2026-12-25に3D版へ差し替え済み。2D版は `/-1/2d/`）。
+- **えんせきよけ**: 本体は非公開リポジトリ `madao5819-prog/-`（ブランチ `enseki-yoke-design`）。更新したら、このリポジトリのいちばん上で `sh games/tools/update-enseki.sh` を実行して push する。どの版を写したかは `enseki/VERSION.txt` に残る。相手の写真はビールよけの `face.jpg` を `enseki/partner.jpg` に写して使う（ビールよけの写真を変えたら、このスクリプトをもう一度実行）。えんせきよけを別の場所で公開するようになったら、`games.js` の `url` をその場所に変えるだけでよい。
 - **アプリの名前やアイコン**: `manifest.webmanifest` と `index.html` の `apple-mobile-web-app-title`・`<title>`・`<h1>` を変える。すでにホーム画面に置いた人は、置き直すと新しい名前・アイコンになる。
