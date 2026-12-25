@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noimageindex">
-<meta name="theme-color" content="#2b1a0e">
+<meta name="theme-color" content="#0d0a20">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,7 +15,7 @@
 <title>ビールよけ 3D</title>
 <style>
   :root {
-    --bg: #2b1a0e;
+    --bg: #0d0a20;
     --panel: #fff7e6;
     --ink: #3a2410;
     --accent: #f2a516;
@@ -68,17 +68,17 @@
     height: 60px;
     border: none;
     border-radius: 16px;
-    background: #4a2f19;
+    background: #2a2358;
     color: var(--accent);
     font-size: 26px;
-    box-shadow: 0 4px 0 #1a0f07;
+    box-shadow: 0 4px 0 #120d32;
     pointer-events: none;
   }
   .pad.on {
     background: var(--accent);
     color: var(--bg);
     transform: translateY(4px);
-    box-shadow: 0 2px 0 #1a0f07;
+    box-shadow: 0 2px 0 #120d32;
   }
 
   #pauseBtn {
@@ -89,7 +89,7 @@
     height: 44px;
     border: none;
     border-radius: 50%;
-    background: rgba(58,36,16,.75);
+    background: rgba(42,35,88,.85);
     color: var(--panel);
     font-size: 18px;
     font-weight: bold;
@@ -107,7 +107,7 @@
     gap: 14px;
     padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
     text-align: center;
-    background: rgba(43, 26, 14, .82);
+    background: rgba(13, 10, 32, .8);
     color: var(--panel);
     z-index: 10;
   }
@@ -264,7 +264,7 @@
   <p>スマホを縦にして遊んでね</p>
 </div>
 
-<script src="view3d.js?v=507005df8e"></script>
+<script src="view3d.js?v=ab9502ecc8"></script>
 <script>window.GAME_CONFIG = {"variant": "3d", "face": "face.jpg", "maxLevel": 13, "limitNote": "3D試作版：Lv.13 まで遊べます", "limitTitle": "3D試作版はここまで！", "limitText": "ここまで来たあなたは、かなりのザル。<br>2D版とどっちが好きか、ぜひ教えて！"};
 </script>
 <script>
@@ -2396,12 +2396,13 @@
     ctx.globalAlpha = 1;
   }
 
+  const PILL = view ? 'rgba(18,13,50,.85)' : 'rgba(58,36,16,.85)'; // 文字の下じき
   function drawHUD() {
     // レベル表示
     const lv = cleared ? `👑 全制覇 ∞` : `Lv.${level} ${levelName(level)}`;
     ctx.font = 'bold 15px sans-serif';
     const lw = ctx.measureText(lv).width;
-    ctx.fillStyle = cleared ? 'rgba(160,110,20,.95)' : level >= 9 ? 'rgba(217,65,43,.9)' : 'rgba(58,36,16,.85)';
+    ctx.fillStyle = cleared ? 'rgba(160,110,20,.95)' : level >= 9 ? 'rgba(217,65,43,.9)' : PILL;
     roundRect(10, HUD_Y, lw + 20, 28, 14);
     ctx.fill();
     ctx.fillStyle = '#fff7e6';
@@ -2412,7 +2413,7 @@
     const label = `よけた ${dodged}`;
     ctx.font = 'bold 16px sans-serif';
     const tw = ctx.measureText(label).width;
-    ctx.fillStyle = 'rgba(58,36,16,.85)';
+    ctx.fillStyle = PILL;
     roundRect(W - tw - 34 - HUD_RIGHT, HUD_Y, tw + 24, 28, 14);
     ctx.fill();
     ctx.fillStyle = '#fff7e6';
@@ -2423,7 +2424,7 @@
     const inLevel = dodged - levelStart(level);
     const gy = HUD_Y + 34;
     const dark = view || (bg && bg.god > 0.5); // 背景が暗い・にぎやかなときは明るい色で
-    const empty = dark ? view ? 'rgba(43,26,14,.7)' : 'rgba(255,247,230,.25)' : 'rgba(58,36,16,.22)';
+    const empty = dark ? view ? 'rgba(150,150,230,.35)' : 'rgba(255,247,230,.25)' : 'rgba(58,36,16,.22)';
     if (cleared) {
       outlinedText('宴は続く…', 60, gy + 11, 13, '#a06e14');
     } else if (size <= 10) {
@@ -2442,7 +2443,7 @@
       ctx.font = 'bold 11px sans-serif';
       ctx.fillStyle = dark ? '#fff7e6' : '#3a2410';
       ctx.textAlign = 'left';
-      if (view) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(43,26,14,.9)'; ctx.strokeText(`${inLevel}/${size}`, 144, gy + 11); }
+      if (view) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(18,13,50,.9)'; ctx.strokeText(`${inLevel}/${size}`, 144, gy + 11); }
       ctx.fillText(`${inLevel}/${size}`, 144, gy + 11);
     }
 
