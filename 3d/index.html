@@ -264,7 +264,7 @@
   <p>スマホを縦にして遊んでね</p>
 </div>
 
-<script src="view3d.js?v=d6a6eeb169"></script>
+<script src="view3d.js?v=507005df8e"></script>
 <script>window.GAME_CONFIG = {"variant": "3d", "face": "face.jpg", "maxLevel": 13, "limitNote": "3D試作版：Lv.13 まで遊べます", "limitTitle": "3D試作版はここまで！", "limitText": "ここまで来たあなたは、かなりのザル。<br>2D版とどっちが好きか、ぜひ教えて！"};
 </script>
 <script>
@@ -305,7 +305,7 @@
     },
     { // Lv.2 一杯目
       throw: ['乾杯だ！', '飲め飲め！', 'とりあえず生！', 'まずは一杯！', 'グイッと！'],
-      area: ['ビールの滝！', 'ドバーッ！'],
+      area: view ? ['ぶっかけるぞ！', 'バシャーッ！'] : ['ビールの滝！', 'ドバーッ！'],
       intro: ['まだ一杯目だぞ'],
     },
     { // Lv.3 ほろほろ
@@ -316,7 +316,7 @@
     { // Lv.4 二次会
       throw: ['二次会だ！', '次の店！', '帰さないぞ', '飲み足りん！', '終電？知らん'],
       area: ['もう一軒ぶん！', 'ハイ追加〜！'],
-      double: ['ダブルで！', '滝2本！'],
+      double: view ? ['ダブルで！', '2杯まとめて！'] : ['ダブルで！', '滝2本！'],
       intro: ['二次会いくぞ！'],
     },
     { // Lv.5 ハシゴ酒
@@ -339,7 +339,7 @@
     },
     { // Lv.8 地獄の飲み会
       throw: ['おかわり自由！', '逃がさん！', '全員飲め！', '飲み放題だ！', 'ラストオーダー！'],
-      area: ['地獄の滝！', '飲み干せ！'],
+      area: view ? ['頭からいけ！', '飲み干せ！'] : ['地獄の滝！', '飲み干せ！'],
       gap: ['生き残れるか？', '地獄の一本道'],
       intro: ['地獄へようこそ'],
     },
@@ -1264,7 +1264,7 @@
         if (!a.poured) { a.poured = true; sfx.pour(); shake = Math.max(shake, 4); }
         if (inArea(a)) {
           lastStyle = a.style;
-          deathBy = `${drinkOf(a.style).name}の滝に飲まれた…`;
+          deathBy = drinkOf(a.style).name + (view ? 'をぶっかけられた…' : 'の滝に飲まれた…');
           gameOver();
           return;
         }
