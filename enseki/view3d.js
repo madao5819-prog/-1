@@ -406,6 +406,15 @@ window.createView3D = function (THREE, G, canvas) {
         S.box(x, 0, d, w, 9, l, '#e4dfd2', '#efeadd', 0.94);
         S.box(x, 9, d, Math.max(2, w - 8), 0.8, 5, '#f0c02c');
         break;
+      case 'hurdle': {   // とびこえ縁石。黄色と黒のしましまと、手前の路面の矢印で「跳ぶところ」だと伝える
+        bars(0, 9, '#ffd23f', '#26282e', 13);
+        const c = color('#ffd23f');
+        for (const q of [40, 78, 116]) for (const k of [-1, 1]) {
+          const y = 0.6, y0 = o.d0 - q;
+          S.quad(S.at(x, y, y0 + 20), S.at(x, y, y0 + 9), S.at(x + k * 24, y, y0 - 11), S.at(x + k * 24, y, y0), c);
+        }
+        break;
+      }
       case 'lantern': stoneLantern(S, L, x, 0, d); S.box(x, 0, d, w, 6, l, '#c4beb0'); break;
       case 'barrier': bars(6, 12, '#ffffff', '#e0392f', 9); S.box(x, 0, d, w, 6, l, '#8b2a22'); break;
       case 'slalom': bars(0, 11, st.curb, st.stripe || '#d8433a', 12); break;
@@ -632,19 +641,134 @@ window.createView3D = function (THREE, G, canvas) {
   face.position.set(0, 33, 9);
   face.visible = false;
   partner.add(face);
-  let faceSrc = null;
-  function updateFace() {
-    const src = G.partnerReady ? G.partnerImg.src : null;
-    if (src === faceSrc) return;
-    faceSrc = src;
-    face.visible = !!src;
-    if (!src) return;
-    if (faceMat.map) faceMat.map.dispose();
-    faceMat.map = canvasTexture(256, 256, c => {
-      c.save(); c.beginPath(); c.arc(128, 128, 118, 0, 7); c.clip(); c.drawImage(G.partnerImg, 8, 8, 240, 240); c.restore();
-      c.strokeStyle = '#ff7aa8'; c.lineWidth = 12; c.beginPath(); c.arc(128, 128, 120, 0, 7); c.stroke();
+  let faceNow = null, bossNow = null;
+  function updateFaces() {
+    const p = G.photo('partner'), b = G.photo('boss');
+    if (p !== faceNow) {
+      faceNow = p;
+      face.visible = !!p;
+      if (faceMat.map) faceMat.map.dispose();
+      faceMat.map = p && canvasTexture(256, 256, c => {
+        c.save(); c.beginPath(); c.arc(128, 128, 118, 0, 7); c.clip(); c.drawImage(p, 8, 8, 240, 240); c.restore();
+        c.strokeStyle = '#ff7aa8'; c.lineWidth = 12; c.beginPath(); c.arc(128, 128, 120, 0, 7); c.stroke();
+      });
+      faceMat.needsUpdate = true;
+    }
+    if (b !== bossNow) {
+      bossNow = b;
+      photoHead.visible = !!b;
+      drawnHead.visible = !b;
+      if (photoMat.map) photoMat.map.dispose();
+      photoMat.map = photoMat.emissiveMap = b && canvasTexture(512, 512, c => c.drawImage(b, 0, 0, 512, 512));
+      photoMat.needsUpdate = true;
+    }
+  }
+
+  // ---------- ビールおやじと軽トラ ----------
+  const ball = (r, w = 18, h = 14) => new THREE.SphereGeometry(r, w, h);
+  function makeMug() {
+    const g = new THREE.Group(), lam = c => new THREE.MeshLambertMaterial({ color: c });
+    const add = (geo, c, x, y, z) => { const m = new THREE.Mesh(geo, lam(c)); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+    add(new THREE.CylinderGeometry(6.4, 5.8, 13, 14), '#f5a81c', 0, 0, 0);
+    add(new THREE.CylinderGeometry(6.9, 6.9, 2, 14), '#ffe9b0', 0, -6.4, 0);
+    add(new THREE.TorusGeometry(4.4, 1.3, 8, 14), '#ffefc4', 7.6, 0, 0);
+    for (const [x, y, z, r] of [[0, 7.4, 0, 6], [-4, 8, 2, 3.6], [4, 8.2, -1, 3.8], [1, 9, 4, 3.2], [-1, 9.4, -4, 3.2]]) add(ball(r, 10, 8), '#fffaf0', x, y, z);
+    return g;
+  }
+  // 写真は、夜のステージでも顔がわかるように少し光らせる
+  const photoMat = new THREE.MeshLambertMaterial({ color: '#b8b8b8', emissive: '#6a6a6a' });
+  const boss = new THREE.Group(), throwArm = new THREE.Group(), bossHead = new THREE.Group(), drawnHead = new THREE.Group(), photoHead = new THREE.Group(), bossMan = new THREE.Group();
+  {
+    const lam = c => new THREE.MeshLambertMaterial({ color: c });
+    const add = (to, geo, c, x, y, z) => { const m = new THREE.Mesh(geo, lam(c)); m.position.set(x, y, z); m.castShadow = true; to.add(m); return m; };
+    const bx = (w, h, l) => new THREE.BoxGeometry(w, h, l);
+    // 軽トラ（前が奥、荷台が手前）
+    add(boss, bx(46, 26, 26), '#f3f5f6', 0, 22, -36);
+    add(boss, bx(42, 11, 20), '#2b3f50', 0, 36, -35);
+    add(boss, bx(44, 3, 22), '#f3f5f6', 0, 43, -35);
+    add(boss, bx(48, 4, 62), '#cfd6da', 0, 13, 7);
+    for (const x of [-23, 23]) add(boss, bx(2.6, 10, 62), '#f3f5f6', x, 19, 7);
+    add(boss, bx(48, 10, 2.6), '#f3f5f6', 0, 19, 37);
+    for (const x of [-20, 20]) add(boss, bx(5, 4, 1), '#ff3b3b', x, 12.5, 38);
+    for (const x of [-20, 20]) for (const z of [-32, 22]) { const w = add(boss, new THREE.CylinderGeometry(7.5, 7.5, 6, 16), '#23262b', x, 7.5, z); w.rotation.z = Math.PI / 2; }
+    // ビールだる
+    for (const [x, z] of [[-14, -10], [14, -10]]) { add(boss, new THREE.CylinderGeometry(7, 7, 15, 14), '#b9c2c8', x, 22, z); add(boss, new THREE.CylinderGeometry(7.4, 7.4, 2, 14), '#8b959c', x, 26, z); }
+    // おやじ：青いはっぴ、つるつる頭、ねじりはちまき、ひげ
+    boss.add(bossMan);
+    bossMan.position.set(0, 15, 12);
+    add(bossMan, new THREE.CylinderGeometry(9.5, 13, 25, 16), '#2f63b5', 0, 13, 0);
+    add(bossMan, bx(4, 24, 1.5), '#ffffff', 0, 13, 12).rotation.x = -0.14;
+    add(bossMan, new THREE.CylinderGeometry(12.6, 13, 3.4, 16), '#e0392f', 0, 7, 0);
+    bossMan.add(bossHead);
+    bossHead.position.set(0, 38, 0);
+    const skin = '#f6bf97', hair = '#33231b';
+    add(drawnHead, ball(17, 26, 20), skin, 0, 0, 0);
+    for (const k of [-1, 1]) {
+      add(drawnHead, ball(4.2), skin, k * 16.6, -1, 0);
+      add(drawnHead, ball(5.4), hair, k * 13.6, 6, -4);
+      const brow = add(drawnHead, bx(8.4, 2.4, 2.4), hair, k * 6.4, 4.6, 15.4); brow.rotation.z = k * -0.22; brow.rotation.y = k * 0.38;
+      const eye = add(drawnHead, new THREE.TorusGeometry(2.7, 0.8, 6, 12, Math.PI), '#1e1512', k * 6.2, -0.2, 16); eye.rotation.y = k * 0.38;
+      add(drawnHead, ball(3.6), '#ff9a86', k * 10.4, -5.4, 11.6).scale.z = 0.5;
+      const st = add(drawnHead, ball(4.4), hair, k * 3.8, -7, 15.2); st.scale.set(1.35, 0.55, 0.6); st.rotation.z = k * 0.2;
+    }
+    add(drawnHead, ball(4), '#ee8671', 0, -2.6, 17.6);
+    add(drawnHead, ball(4.8), '#8a1f1c', 0, -11, 12.6).scale.set(1.25, 0.7, 0.6);
+    add(drawnHead, bx(8, 1.8, 1), '#ffffff', 0, -9.4, 15.8);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, q = add(drawnHead, bx(5.8, 4.4, 3), i % 2 ? '#e0392f' : '#ffffff', Math.sin(a) * 15.4, 9.4, Math.cos(a) * 15.4); q.rotation.y = a; q.rotation.z = 0.1; }
+    for (const k of [-1, 1]) { const q = add(drawnHead, bx(8, 3, 2), '#ffffff', 18, 10 + k * 3, 4); q.rotation.z = k * 0.6; }
+    bossHead.add(drawnHead, photoHead);
+    // 写真の頭：丸い頭の前半分に、写真を正面から映すように貼る。後ろと上は髪、ねじりはちまきは写真の上のふち
+    const R = 23, front = new THREE.SphereGeometry(R, 40, 30, 0, Math.PI), at = front.attributes.position, uv = front.attributes.uv;
+    for (let i = 0; i < at.count; i++) uv.setXY(i, 0.5 + at.getX(i) / (R * 2.04), clamp((at.getY(i) + R) / (R * 1.84), 0, 1));
+    const f = new THREE.Mesh(front, photoMat);
+    f.castShadow = true;
+    const back = new THREE.Mesh(new THREE.SphereGeometry(R + 0.3, 30, 20, Math.PI, Math.PI), lam(hair));
+    const top = new THREE.Mesh(new THREE.SphereGeometry(R + 0.4, 30, 8, 0, Math.PI * 2, 0, 0.62), lam(hair));
+    back.castShadow = true;
+    photoHead.add(f, back, top);
+    for (const k of [-1, 1]) add(photoHead, ball(5), '#dba488', k * (R - 0.4), -2, -1).scale.set(0.6, 1.15, 0.9);
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, q = add(photoHead, bx(6, 4.6, 3), i % 2 ? '#e0392f' : '#ffffff', Math.sin(a) * 15.6, 18.2, Math.cos(a) * 15.6); q.rotation.y = a; q.rotation.z = 0.1; }
+    for (const k of [-1, 1]) { const q = add(photoHead, bx(9, 3, 2), '#ffffff', 18.5, 19 + k * 3, 3); q.rotation.z = k * 0.6; }
+    photoHead.position.y = 5;
+    photoHead.visible = false;
+    // 左手は腰、右手で投げる
+    const l = add(bossMan, new THREE.CylinderGeometry(3.4, 3, 16, 10), '#2f63b5', -13.6, 15, 1); l.rotation.z = -0.55;
+    add(bossMan, ball(3.6), skin, -17.8, 8.4, 2);
+    throwArm.position.set(11, 22, 0);
+    add(throwArm, new THREE.CylinderGeometry(3.4, 3.4, 17, 10), '#2f63b5', 0, 7, 0);
+    add(throwArm, ball(3.8), skin, 0, 16.5, 0);
+    const mug = makeMug(); mug.position.set(0, 24, 0); throwArm.add(mug);
+    bossMan.add(throwArm);
+    boss.scale.setScalar(1.12);
+    boss.visible = false;
+  }
+  const bossShadow = flat(74, 120, softTex, { opacity: 0.75 });
+  scene.add(boss, bossShadow);
+  const flying = [makeMug(), makeMug(), makeMug(), makeMug()];
+  for (const m of flying) { m.scale.setScalar(1.45); m.visible = false; scene.add(m); }
+
+  function updateBoss(t) {
+    const b = G.boss;
+    boss.visible = bossShadow.visible = !!b;
+    if (b) {
+      const z = -(G.pd + G.BOSS_AHEAD);
+      boss.position.set(b.x - W / 2, b.lift, z);
+      boss.rotation.set(b.phase === 'go' ? 0.35 : 0, 0, b.phase === 'throw' ? Math.cos(b.t * 2.1) * -0.05 : 0);
+      bossMan.position.y = 15 + Math.abs(Math.sin(t * 9)) * 2;
+      bossHead.rotation.set(Math.sin(t * 9) * 0.05, Math.sin(t * 2.3) * 0.12, Math.sin(t * 5) * 0.08);
+      // 投げる直前に振りかぶって、手前へ振り下ろす
+      throwArm.rotation.set(-0.35 + (b.arm > 0 ? Math.sin(b.arm * Math.PI) * 1.9 : 0), 0, -0.3);
+      bossShadow.position.set(b.x - W / 2, 0.8, z);
+      bossShadow.material.opacity = 0.75 * clamp(1 - b.lift / 400, 0.1, 1);
+    }
+    flying.forEach((g, i) => {
+      const m = G.mugs[i];
+      g.visible = !!m;
+      if (!m) return;
+      const q = G.mugAt(m);
+      g.position.set(q.x - W / 2, q.h, -q.d);
+      g.rotation.set(m.t * m.spin, 0, Math.sin(m.t * 4) * 0.5);
     });
-    faceMat.needsUpdate = true;
   }
 
   // ---------- ハート ----------
@@ -791,13 +915,16 @@ window.createView3D = function (THREE, G, canvas) {
   function updateCar(dt) {
     const car = G.car, crash = G.state === 'crash' || G.state === 'over', x = car.x - W / 2, z = -G.pd;
     const hop = crash ? Math.max(0, Math.sin(Math.min(1, G.crashT / 0.45) * Math.PI)) * 16 : 0;
-    C.car.position.set(x, hop, z);
+    const up = G.carH, k01 = up / G.JUMP_H, rising = car.air > 0 ? (car.air / 0.66 - 0.5) * 2 : 0;   // rising：1 → 上り、-1 → 下り
+    C.car.position.set(x, hop + up, z);
     C.car.rotation.set(0, -(car.th + car.spin), 0);
     carBase.position.set(x, 0.7, z);
     carBase.rotation.y = -(car.th + car.spin);
+    under.scale.setScalar(1 - k01 * 0.3);
+    under.material.opacity = 0.75 - k01 * 0.35;
     beam.visible = beam.visible && !crash;
     // 曲がると外側へ傾き、ターボで鼻が上がる。パンクしたら、つぶれたタイヤのほうへ傾く
-    const roll = calm ? 0 : clamp(car.vx / 460, -1, 1) * 0.1, lift = calm ? 0 : cam.boost * 0.035;
+    const roll = calm ? 0 : clamp(car.vx / 460, -1, 1) * 0.1, lift = (calm ? 0 : cam.boost * 0.035) + rising * 0.17;
     const fx = car.flat < 0 ? 0 : (car.flat % 2 ? 1 : -1), fz = car.flat < 0 ? 0 : (car.flat < 2 ? -1 : 1);
     const k = Math.min(1, dt * 12);
     C.body.rotation.z += ((crash ? -fx * 0.09 : roll) - C.body.rotation.z) * k;
@@ -807,7 +934,7 @@ window.createView3D = function (THREE, G, canvas) {
       w.w.rotation.y = i < 2 && !crash ? -car.th * 0.35 : 0;
       const flatNow = crash && i === car.flat;
       w.w.scale.set(flatNow ? 1.5 : 1, flatNow ? 0.55 : 1, 1);
-      w.w.position.y = flatNow ? 3.4 : 6;
+      w.w.position.y = flatNow ? 3.4 : 6 - k01 * 2.4;   // 浮くと、タイヤが少し下がる
     });
     C.tail.color.set(G.state === 'arrive' || crash ? '#ff6a5c' : '#e0262b');
   }
@@ -845,7 +972,8 @@ window.createView3D = function (THREE, G, canvas) {
       updateSky();
       updateCar(dt);
       updateHearts(t);
-      updateFace();
+      updateBoss(t);
+      updateFaces();
       partner.visible = G.pd > GOAL_D - FAR;
       if (partner.visible) { arm.rotation.z = -0.5 + Math.sin(t * 8) * 0.45; partner.position.y = Math.abs(Math.sin(t * 5)) * (cam.end > 0.4 ? 5 : 0); }
       sun.target.position.set(cam.x, 0, -G.pd - 130);

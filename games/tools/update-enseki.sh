@@ -11,6 +11,8 @@ TMP=$(mktemp -d)
 git clone --quiet --depth 1 --branch "$SRC_BRANCH" "$SRC_REPO" "$TMP/src"
 mkdir -p "$ROOT/enseki/vendor"
 cp "$TMP/src/index.html" "$TMP/src/view3d.js" "$ROOT/enseki/"
+# 画像（face.jpg など）もいっしょに写す
+for f in "$TMP"/src/*.jpg "$TMP"/src/*.png; do [ -e "$f" ] && cp "$f" "$ROOT/enseki/"; done
 cp "$TMP/src/vendor/three.min.js" "$TMP/src/vendor/three-LICENSE.txt" "$ROOT/enseki/vendor/"
 # 友達用の設定：相手の写真をビールよけと同じ顔写真にし、「タイムを送る」のリンクを一覧ページにする
 cp "$ROOT/face.jpg" "$ROOT/enseki/partner.jpg"

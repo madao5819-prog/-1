@@ -80,6 +80,20 @@
     font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px;
   }
   footer { text-align: center; color: var(--sub); font-size: 12px; margin-top: 28px; opacity: .8; }
+  .update { max-width: 520px; margin: 26px auto 0; text-align: center; }
+  #updateBtn {
+    border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12); color: var(--ink);
+    font: inherit; font-size: 15px; padding: 10px 20px; border-radius: 999px;
+  }
+  #updateBtn:disabled { opacity: .6; }
+  .update p { margin: 8px 0 0; color: var(--sub); font-size: 12px; line-height: 1.5; }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #fff; color: var(--card-ink); font-size: 14px; font-weight: bold;
+    padding: 10px 18px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.35);
+    opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 20; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
 
   /* ゲームを遊ぶ画面 */
   #player {
@@ -114,7 +128,12 @@
 </div>
 
 <main class="list" id="list"></main>
+<div class="update">
+  <button id="updateBtn">🔄 最新版にする</button>
+  <p>ゲームが新しくならないときに押してね。<br>ベスト記録や入れた写真は消えません。</p>
+</div>
 <footer id="footer"></footer>
+<div id="toast"></div>
 
 <div id="player" aria-hidden="true">
   <div id="bar">
@@ -207,6 +226,66 @@
   });
   const first = location.hash.slice(1);
   if (first && byId[first]) show(first);
+
+
+  // 最新版にする：保存しておいた古いファイルを捨て、ゲームのファイルを取り直してから開き直す。
+  // ベスト記録や写真は localStorage にあるので触らない（消すのは Cache Storage とブラウザのキャッシュだけ）。
+  const toast = document.getElementById('toast');
+  const say = (text, ms = 2600) => {
+    toast.textContent = text; toast.classList.add('show');
+    clearTimeout(say.t); say.t = setTimeout(() => toast.classList.remove('show'), ms);
+  };
+  const updateBtn = document.getElementById('updateBtn');
+  async function refetch(url) {
+    const res = await fetch(url, { cache: 'reload' });
+    if (!res.ok) throw new Error(res.status + ' ' + url);
+    return res;
+  }
+  async function refreshPage(pageUrl, seen) {
+    if (seen.has(pageUrl)) return; seen.add(pageUrl);
+    const html = await (await refetch(pageUrl)).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const assets = [...doc.querySelectorAll('script[src], link[href], img[src]')]
+      .map(el => new URL(el.getAttribute('src') || el.getAttribute('href'), pageUrl))
+      .filter(u => u.origin === location.origin)
+      .map(u => u.href.split('#')[0]);
+    await Promise.all([...new Set(assets)].filter(u => !seen.has(u)).map(u => { seen.add(u); return refetch(u).catch(() => {}); }));
+  }
+  updateBtn.addEventListener('click', async () => {
+    if (navigator.onLine === false) { say('インターネットにつながっていません'); return; }
+    updateBtn.disabled = true; updateBtn.textContent = '🔄 更新しています…';
+    try {
+      if (window.caches) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.update().catch(() => {})));
+      }
+      const seen = new Set();
+      const pages = [location.href.split('#')[0].split('?')[0]];
+      GAMES.forEach(g => {
+        pages.push(new URL(g.url, location.href).href);
+        (g.extra || []).forEach(x => pages.push(new URL(x.url, location.href).href));
+      });
+      await refetch(new URL('games.js', location.href).href);
+      for (const pg of pages) await refreshPage(pg, seen).catch(() => {});
+      GAMES.forEach(g => refetch(new URL(g.icon, location.href).href).catch(() => {}));
+      try { sessionStorage.setItem('minigames.updated', '1'); } catch (_) {}
+      location.replace(location.pathname + '?u=' + Date.now());
+    } catch (e) {
+      updateBtn.disabled = false; updateBtn.textContent = '🔄 最新版にする';
+      say('更新できませんでした。電波のよい所でもう一度');
+    }
+  });
+  if (location.search.includes('u=')) history.replaceState(null, '', location.pathname + location.hash);
+  try {
+    if (sessionStorage.getItem('minigames.updated')) {
+      sessionStorage.removeItem('minigames.updated');
+      say('最新版になりました！');
+    }
+  } catch (_) {}
 
   // ホーム画面に追加の案内（iPhoneのSafariで、まだ追加していないときだけ）
   const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;

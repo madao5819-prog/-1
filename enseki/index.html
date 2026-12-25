@@ -135,6 +135,11 @@
   @media (max-height: 640px) { #startScreen { gap: 8px; padding-block: 12px; } #startScreen .carImg { width: 48px; height: 72px; } #startScreen .carImg.solid { width: 108px; height: 90px; margin-bottom: -10px; } #startScreen h1 { font-size: 34px; } #startScreen p { line-height: 1.5; } }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   .overlay .chips button { min-width: 0; min-height: 44px; margin-top: 0; font-size: clamp(12px, 3.7vw, 14px); padding: 8px clamp(9px, 3.4vw, 16px); }
+  #photoScreen { background: var(--bg); z-index: 24; }
+  #photoScreen h1 { font-size: 30px; }
+  .photoRow { display: flex; align-items: center; gap: 14px; width: min(100%, 330px); text-align: left; }
+  .photoRow .avatar { flex: none; width: 84px; height: 84px; }
+  .photoRow .chips { justify-content: flex-start; margin-top: 8px; }
   #cropScreen { background: var(--bg); z-index: 25; }
   #cropScreen h1 { font-size: 26px; }
   #cropCanvas { width: 260px; height: 260px; border-radius: 50%; border: 5px solid var(--pink); touch-action: none; background: #222; }
@@ -193,19 +198,32 @@
   <img class="carImg" id="titleCar" alt="">
   <h1>えんせきよけ</h1>
   <p>デートの待ち合わせに向かえ！<br>縁石に乗り上げたらパンク<br>早く着くほどいいタイム</p>
-  <p class="small">縁石ギリギリを攻めるか、♥ を取るとターボ！<br>👆 画面を指でなぞって、左右にハンドル</p>
+  <p class="small">縁石ギリギリを攻めるか、♥ を取るとターボ！<br>👆 なぞってハンドル、上にはじくとジャンプ！</p>
   <p class="best" id="bestText"></p>
   <button id="startBtn">今日のコースで出発</button>
   <p class="small">今日は、みんな同じ道。タイムで勝負！</p>
   <button class="sub" id="freeBtn">おまかせコース（毎回ちがう道）</button>
   <div class="chips">
-    <button class="sub" id="photoBtn">📷 相手の写真</button>
-    <button class="sub" id="photoResetBtn" hidden>写真をはずす</button>
+    <button class="sub" id="photoBtn">📷 写真</button>
     <button class="sub" id="viewBtn" hidden></button>
     <button class="sub soundBtn"></button>
   </div>
+</div>
+
+<div class="overlay hidden" id="photoScreen">
+  <h1>写真をかえる</h1>
+  <div class="photoRow">
+    <div class="avatar" data-photo="partner">♥</div>
+    <div><b>待っている相手</b><div class="chips"><button class="sub" data-pick="partner">写真をえらぶ</button><button class="sub" data-reset="partner" hidden>もとにもどす</button></div></div>
+  </div>
+  <div class="photoRow">
+    <div class="avatar" data-photo="boss">🍺</div>
+    <div><b>ビールおじさん</b><div class="chips"><button class="sub" data-pick="boss">写真をえらぶ</button><button class="sub" data-reset="boss" hidden>もとにもどす</button></div></div>
+  </div>
   <p class="small" id="photoNote" hidden></p>
+  <p class="small">えらんだ写真は、この端末の中だけに保存します</p>
   <input type="file" id="photoFile" accept="image/*" hidden>
+  <button id="photoClose">とじる</button>
 </div>
 
 <div class="overlay hidden" id="cropScreen">
@@ -226,7 +244,7 @@
 </div>
 
 <div class="overlay hidden" id="endScreen">
-  <div class="avatar partnerAvatar">♥</div>
+  <div class="avatar" data-photo="partner">♥</div>
   <p><span class="bubble" id="endLine"></span></p>
   <h1>パァンッ！</h1>
   <p id="endText"></p>
@@ -236,7 +254,7 @@
 
 <div class="overlay hidden" id="clearScreen">
   <canvas id="confetti"></canvas>
-  <div class="avatar partnerAvatar">♥</div>
+  <div class="avatar" data-photo="partner">♥</div>
   <p><span class="bubble" id="clearLine">おまたせ！</span></p>
   <h1 class="congrats">🎉 到着！ 🎉</h1>
   <p class="bigTime" id="clearTime"></p>
@@ -285,23 +303,30 @@
   const NEAR_PX = 10;      // タイヤと縁石のすき間がこれ以内で「ギリギリ！」
   const HEART_TURBO = 1.2; // ハートを取ったときのターボ（秒）
   const DRAG_GAIN = 1.2;   // 指を動かした幅の何倍、車を動かすか
+  const JUMP_T = 0.66;     // ジャンプで浮いている時間（秒）
+  const JUMP_H = 50;       // ジャンプの高さ（px）
+  const JUMP_COOL = 1.1;   // 着地してから、次に跳べるまで（秒）
+  const SLOW = 0.72;       // クランクの中の速さの倍率（徐行）
+  const BOSS_AHEAD = 330;  // ビールおやじの軽トラが走る位置（車の何 px 前か）
+  const MUG_T = 1.0;       // 投げてから届くまで（秒）
   const BOOST_FX = 0.45;   // ターボがかかった瞬間の演出の長さ（秒）
 
   // ---------- ステージ ----------
+  // speed: 速さ / gap: 最小すき間 / sec: 長さ（秒） / pats: しかけの出やすさ / beer: ビールおやじが出る長さ（秒）
   const STAGES = [
     { name: '出発', speed: 150, gap: 80, sec: 4, maxW: 340, style: 'town', pats: { stops: 1 } },
     { name: '住宅街', speed: 175, gap: 60, sec: 5, maxW: 200, style: 'town', pats: { curve: 2, narrow: 1 } },
-    { name: '通学路', speed: 195, gap: 50, sec: 6, maxW: 220, style: 'town', pats: { curve: 1, notch: 2, narrow: 1 } },
-    { name: '商店街', speed: 215, gap: 44, sec: 6, maxW: 240, style: 'town', pats: { island: 2, notch: 1, curve: 1 } },
-    { name: '駅前', speed: 235, gap: 40, sec: 7, maxW: 300, style: 'town', pats: { roundabout: 2, island: 1, curve: 1 } },
-    { name: '国道', speed: 260, gap: 36, sec: 7, maxW: 300, style: 'road', pats: { median: 3, curve: 1, notch: 1 } },
-    { name: '教習所の思い出', speed: 270, gap: 32, sec: 8, maxW: 200, style: 'school', pats: { crank: 2, scurve: 2 } },
-    { name: '峠', speed: 290, gap: 30, sec: 8, maxW: 180, style: 'road', pats: { hairpin: 3, curve: 1, narrow: 1 } },
-    { name: '海沿い', speed: 305, gap: 28, sec: 9, maxW: 240, style: 'sea', pats: { slalom: 3, curve: 1, notch: 1 } },
-    { name: '夜景の丘', speed: 320, gap: 26, sec: 9, maxW: 260, style: 'night', pats: { slalom: 1, crank: 1, hairpin: 1, island: 1, median: 1, notch: 1 } },
-    { name: '出雲', speed: 345, gap: 24, sec: 10, maxW: 300, style: 'izumo', pats: { gates: 3, scurve: 1, slalom: 1 } },
-    { name: '月の都', speed: 365, gap: 22, sec: 10, maxW: 320, style: 'moon', pats: { scatter: 3, roundabout: 1, crank: 1 } },
-    { name: 'かささぎの橋', speed: 384, gap: 20, sec: 12, maxW: 150, style: 'milky', pats: { bridge: 3, slalom: 1, hairpin: 1, crank: 1 } },
+    { name: '通学路', speed: 195, gap: 50, sec: 6, maxW: 220, style: 'town', pats: { curve: 1, notch: 1, narrow: 1, hurdle: 2 } },
+    { name: '商店街', speed: 215, gap: 44, sec: 6, maxW: 240, style: 'town', beer: 3.6, pats: { island: 2, notch: 1, curve: 1 } },
+    { name: '駅前', speed: 235, gap: 40, sec: 7, maxW: 300, style: 'town', pats: { roundabout: 2, island: 1, curve: 1, hurdle: 1 } },
+    { name: '国道', speed: 260, gap: 38, sec: 7, maxW: 300, style: 'road', beer: 3.6, pats: { median: 3, curve: 1, notch: 1 } },
+    { name: '教習所の思い出', speed: 270, gap: 38, sec: 8, maxW: 210, style: 'school', pats: { crank: 2, scurve: 2 } },
+    { name: '峠', speed: 290, gap: 36, sec: 8, maxW: 190, style: 'road', pats: { hairpin: 3, curve: 1, narrow: 1, hurdle: 2 } },
+    { name: '海沿い', speed: 305, gap: 34, sec: 9, maxW: 240, style: 'sea', beer: 4.2, pats: { slalom: 3, curve: 1, notch: 1 } },
+    { name: '夜景の丘', speed: 320, gap: 32, sec: 9, maxW: 260, style: 'night', pats: { slalom: 1, crank: 1, hairpin: 1, island: 1, median: 1, notch: 1, hurdle: 2 } },
+    { name: '出雲', speed: 345, gap: 30, sec: 10, maxW: 300, style: 'izumo', beer: 4.4, pats: { gates: 3, scurve: 1, slalom: 1, hurdle: 1 } },
+    { name: '月の都', speed: 365, gap: 28, sec: 10, maxW: 320, style: 'moon', pats: { scatter: 3, roundabout: 1, crank: 1, hurdle: 1 } },
+    { name: 'かささぎの橋', speed: 384, gap: 28, sec: 12, maxW: 170, style: 'milky', pats: { bridge: 3, slalom: 1, hairpin: 1, crank: 1, hurdle: 1 } },
   ];
   const steerOf = i => 340 + i * 10;   // 横に動く最高速（px/秒）
   const stageStart = [];
@@ -329,6 +354,8 @@
     ['月が綺麗ですね', '帰っちゃうよ？', 'うさぎいた', 'かぐや姫の気持ちわかる'],
     ['一年待ったんだけど', 'もうすぐだね', '橋見えてる？', 'ずっと待ってる'],
   ];
+  const BEER_LINES = ['カンパーイ！', 'おつかれっ！', '祝いのビールだ！', 'そーれっ！', 'よけるなよ〜', 'びしょ濡れになれ〜'];
+  const WET_LINES = ['なんか濡れてない？', 'なんかお酒くさくない？', '窓あいてた？', 'タオルいる？'];   // ビールを浴びたときの相手のメッセージ
   const OVER_LINES = ['え、来ないの？', 'ロードサービス呼ぶ？', 'スペアタイヤある？', 'ぐぬぬ…'];
   const pick = a => a[Math.floor(Math.random() * a.length)];
 
@@ -346,9 +373,11 @@
   };
 
   // 版ごとの設定（体験版・製品版はビルド時に GAME_CONFIG を差し込む）
-  //   partner: 最初から入れておく相手の写真 / shareUrl: タイムを送るときに付けるリンク
+  //   partner・boss: 最初から入れておく相手とビールおじさんの写真（null なら絵）。
+  //     face.jpg は仲間内版の写真なので、体験版・製品版では必ず boss: null にする
+  //   shareUrl: タイムを送るときに付けるリンク
   //   shareSheet: スマホの共有画面を使うか（使えない場所ではコピーだけにする）
-  const CFG = Object.assign({ variant: 'main', partner: null, shareUrl: '', shareSheet: true }, window.GAME_CONFIG || {});
+  const CFG = Object.assign({ variant: 'main', partner: null, boss: 'face.jpg', shareUrl: '', shareSheet: true }, window.GAME_CONFIG || {});
   const storeKey = name => 'enseki-yoke-' + name + (CFG.variant === 'main' ? '' : '-' + CFG.variant);
   function load(name) {
     try { return localStorage.getItem(storeKey(name)); } catch (_) { return null; }
@@ -360,19 +389,29 @@
     } catch (_) {}
   }
 
-  // 相手の写真。メッセージのアイコンと、待ち合わせ場所にいる人の顔に使う
-  const partnerImg = new Image();
-  let partnerReady = false;
-  partnerImg.onload = () => { partnerReady = true; };
-  function setPartner(src) {
-    partnerReady = false;
-    if (src) partnerImg.src = src;
-    document.querySelectorAll('.partnerAvatar').forEach(el => {
-      el.textContent = src ? '' : '♥';
-      el.style.backgroundImage = src ? `url("${src}")` : '';
+  // 写真。partner：待っている相手（メッセージのアイコンと、待ち合わせ場所にいる人の顔） / boss：ビールおじさん
+  // 遊ぶ人が選んだ写真 → 最初から入れてある写真 → 絵、の順に使う
+  const photos = {
+    partner: { img: null, src: null, first: CFG.partner, mark: '♥' },
+    boss: { img: null, src: null, first: CFG.boss, mark: '🍺' },
+  };
+  function setPhoto(kind) {
+    const p = photos[kind], src = load(kind) || p.first;
+    p.src = src;
+    p.img = null;
+    const show = on => document.querySelectorAll(`[data-photo="${kind}"]`).forEach(el => {
+      el.textContent = on ? '' : p.mark;
+      el.style.backgroundImage = on ? `url("${src}")` : '';
     });
+    show(!!src);
+    if (!src) return;
+    const im = new Image();
+    im.onload = () => { if (p.src === src) p.img = im; };
+    im.onerror = () => { if (p.src === src) show(false); };   // 読めなければ絵のまま
+    im.src = src;
   }
-  setPartner(load('partner') || CFG.partner);
+  setPhoto('partner');
+  setPhoto('boss');
 
   // ---------- 区間（○○ px の範囲）の計算 ----------
   // 区間の一覧は [[左, 右], ...] を左から順に並べたもの
@@ -411,7 +450,9 @@
   // pts：左右の縁石の位置 { d（スタートからの距離）, l, r }。d の小さい順。
   // islands：道の中の縁石（四角 rect か 丸 circle）。見た目の大きさで持ち、当たり判定は HIT_INSET だけ小さくする。
   // hearts：相手からのメッセージ通知。取るとターボ
-  let pts, islands, signs, tags, hearts, nextHeartD, genD, genL, genR, goalBuilt, worldId = 0;
+  // chunks：どのしかけがどこにあるか
+  // slows：徐行の区間 / zones：ビールおやじが出る区間
+  let slows, zones, beerDone, chunks, pts, islands, signs, tags, hearts, nextHeartD, genD, genL, genR, goalBuilt, worldId = 0;
   const LMIN = 16, RMAX = W - 16;
   const PLAZA_L = 30, PLAZA_R = W - 30;
 
@@ -431,9 +472,13 @@
 
   function resetWorld() {
     worldId++;
-    rand = course === 'today' ? seeded('enseki-yoke ' + courseDay) : Math.random;
+    rand = course === 'today' ? seeded(`enseki-yoke ${COURSE_VER} ${courseDay}`) : Math.random;
     pts = [{ d: -3000, l: PLAZA_L, r: PLAZA_R }, { d: 220, l: PLAZA_L, r: PLAZA_R }];
     islands = [];
+    chunks = [];
+    slows = [];
+    zones = [];
+    beerDone = new Set();
     signs = [];
     tags = [];
     hearts = [];
@@ -456,11 +501,13 @@
     return { l: a.l + (b.l - a.l) * t, r: a.r + (b.r - a.r) * t };
   }
 
-  // その距離で縁石のない x の範囲（当たり判定の大きさ）
-  function freeAt(d) {
+  // その距離で縁石のない x の範囲（当たり判定の大きさ）。
+  // ジャンプで越える縁石（jump）は道いっぱいにあるので、hurdles を付けたときだけ数える
+  function freeAt(d, hurdles = false) {
     const e = edgeAt(d);
     let iv = [[e.l, e.r]];
     for (const o of islands) {
+      if (o.jump && !hurdles) continue;
       if (o.kind === 'rect') {
         if (d <= o.d0 + HIT_INSET || d >= o.d1 - HIT_INSET) continue;
         iv = subtract(iv, o.x0 + HIT_INSET, o.x1 - HIT_INSET);
@@ -529,7 +576,7 @@
   const runFor = (P, lat, k = 0.75) => Math.max(0, lat) / (k * P.slope) + 48;
 
   function builder(d0, l, r, P) {
-    const c = { d0, d: d0, l, r, pts: [], islands: [], signs: [], tags: [] };
+    const c = { d0, d: d0, l, r, pts: [], islands: [], signs: [], tags: [], slows: [], zones: [] };
     // len 進む間に、左右の縁石を l2, r2 へ動かす
     c.go = (len, l2 = c.l, r2 = c.r, ease = 'smooth') => {
       const same = l2 === c.l && r2 === c.r;
@@ -699,30 +746,53 @@
       c.go(len + 30);
       c.shape(160, centerOf(c) + rnd(-30, 30), wRange(P, 30, 110));
     },
-    // クランク（直角に曲がる細い道）
+    // クランク（かくかく曲がる細い道）。指でなぞる操作では続けて切り返すのが難しいので、
+    // 道に余裕をもたせて、中は徐行にする
     crank(c, P) {
-      const w = P.minW + rnd(10, 20);
+      const w = P.minW + rnd(34, 46);
       c.shape(140, centerOf(c), w);
-      const sg = { d: c.d, kind: 'crank' };
+      const sg = { d: c.d, kind: 'crank' }, from = c.d;
       c.signs.push(sg);
       c.go(P.vT * 0.9);
       sg.until = c.d;
       const dir = sign();
       for (let k = 0; k < 2; k++) {
-        c.shape(30, centerOf(c) + rnd(70, 130) * (k === 0 ? dir : -dir), w, 'linear', 0.7);
-        c.go(rnd(50, 90));
+        c.shape(30, centerOf(c) + rnd(60, 95) * (k === 0 ? dir : -dir), w, 'linear', 0.5);
+        c.go(rnd(80, 130));
       }
+      c.slows.push({ d0: from + P.vT * 0.5, d1: c.d });
       c.tags.push({ d: c.d, kind: 'crank' });
-      c.shape(140, centerOf(c), wRange(P, 30, 100));
+      c.shape(140, centerOf(c), wRange(P, 40, 100));
     },
     // S字
     scurve(c, P) {
-      const w = P.minW + rnd(12, 26);
+      const w = P.minW + rnd(20, 36);
       c.shape(140, centerOf(c), w);
       const dir = sign();
-      for (let k = 0; k < 2; k++) c.shape(0, centerOf(c) + rnd(80, 150) * (k === 0 ? dir : -dir), w);
+      for (let k = 0; k < 2; k++) c.shape(0, centerOf(c) + rnd(70, 125) * (k === 0 ? dir : -dir), w, 'smooth', 0.62);
       c.tags.push({ d: c.d, kind: 'scurve' });
       c.shape(140, centerOf(c), wRange(P, 30, 100));
+    },
+    // とびこえ縁石：道いっぱいの低い縁石。ジャンプで越える。
+    // 標識から十分手前なので、直前に跳んでしまっていても、もう一度跳べる
+    hurdle(c, P) {
+      c.shape(120, centerOf(c), wRange(P, 40, 110));
+      const sg = { d: c.d, kind: 'jump' };
+      c.signs.push(sg);
+      c.go(P.vT * 0.95);
+      sg.until = c.d + 12;
+      c.islands.push({ kind: 'rect', jump: true, x0: c.l - 11, x1: c.r + 11, d0: c.d, d1: c.d + 12, look: 'hurdle' });
+      c.go(12 + P.vT * 0.55);
+    },
+    // ビールおやじの出る、広くてまっすぐな道
+    beer(c, P) {
+      c.shape(160, W / 2, Math.max(P.minW, 270));
+      c.go(60);
+      const d0 = c.d, i = stageAt(c.d0);
+      c.go(STAGES[i].speed * STAGES[i].beer);
+      // 投げ方は道と一緒に決めておく（今日のコースなら、みんな同じ投げ方になる）
+      c.zones.push({ d0, d1: c.d, stage: i, throws: Array.from({ length: 12 }, () => [rnd(-26, 26), rand()]) });
+      c.go(40);
     },
     // ヘアピン（大きく振られるカーブ）
     hairpin(c, P) {
@@ -735,12 +805,12 @@
     slalom(c, P) {
       const w = Math.max(P.minW + 40, Math.min(P.maxW, 230));
       c.shape(150, W / 2 + rnd(-30, 30), w);
-      const n = 4 + (rand() * 3 | 0);
+      const n = 3 + (rand() * 3 | 0);
       let side = sign();
-      const pass = 2 * CAR_HALF + P.gap + rnd(6, 16);
+      const pass = 2 * CAR_HALF + P.gap + rnd(16, 30);
       const depth = c.r - c.l - pass;
       // 片側の抜け道から反対側の抜け道へ移る距離
-      const spacing = runFor(P, c.r - c.l - 2 * pass + 2 * CAR_HALF);
+      const spacing = runFor(P, c.r - c.l - 2 * pass + 2 * CAR_HALF, 0.6);
       c.go(runFor(P, depth));
       for (let k = 0; k < n; k++) {
         if (side < 0) c.rect(c.l - 14, c.l + depth, c.d, c.d + 18, 'slalom');
@@ -779,7 +849,7 @@
     },
     // 天の川にかかる細い橋
     bridge(c, P) {
-      for (let k = 0; k < 2; k++) c.shape(rnd(160, 300), centerOf(c) + rnd(20, 90) * sign(), P.minW + rnd(4, 26));
+      for (let k = 0; k < 2; k++) c.shape(rnd(180, 320), centerOf(c) + rnd(20, 75) * sign(), P.minW + rnd(14, 36), 'smooth', 0.6);
     },
   };
 
@@ -805,9 +875,12 @@
     islands.push(...c.islands);
     signs.push(...c.signs);
     tags.push(...c.tags);
+    slows.push(...c.slows);
+    zones.push(...c.zones);
     genD = c.d;
     genL = c.l;
     genR = c.r;
+    if (c.name) chunks.push({ name: c.name, d0: c.d0, d1: c.d });
     placeHearts(c.d0, c.d);
   }
 
@@ -817,6 +890,7 @@
       const d = nextHeartD;
       nextHeartD += STAGES[stageAt(d)].speed * rnd(1.6, 2.6);
       if (d < d0 || d > GOAL_D - 300) continue;
+      if (slows.some(s => d > s.d0 && d < s.d1 + 60)) continue;   // 徐行の中でターボがかからないように
       const iv = centersAt(d, STAGES[stageAt(d)].gap * 0.5);
       if (!iv.length) continue;
       const [a, b] = iv[Math.floor(rand() * iv.length)];
@@ -827,11 +901,13 @@
   function genChunk() {
     if (genD >= GOAL_D - 700) return buildGoal();
     const P = paramsAt(genD);
-    const table = STAGES[stageAt(genD)].pats;
+    const si = stageAt(genD), table = STAGES[si].pats;
+    const beer = STAGES[si].beer && !beerDone.has(si) && genD > stageStart[si] + 100;
     for (let tries = 0; tries < 10; tries++) {
       const c = builder(genD, genL, genR, P);
       c.go(40);
-      PATTERNS[pickWeighted(table)](c, P);
+      c.name = beer ? 'beer' : pickWeighted(table);
+      PATTERNS[c.name](c, P);
       c.go(40);
       if (c.d > GOAL_D - 300) continue;
       // 仮に置いてみて、通れなければ取り消して作り直す
@@ -841,6 +917,7 @@
         pts.length -= c.pts.length;
         islands.length -= c.islands.length;
         commit(c);
+        if (beer) beerDone.add(si);
         return;
       }
       pts.length -= c.pts.length;
@@ -872,6 +949,9 @@
     if (k) pts.splice(0, k);
     islands = islands.filter(o => (o.kind === 'rect' ? o.d1 : o.cd + o.rad) > cut);
     signs = signs.filter(s => s.until > cut);
+    chunks = chunks.filter(c => c.d1 > cut);
+    slows = slows.filter(c => c.d1 > cut);
+    zones = zones.filter(c => c.d1 > cut);
     tags = tags.filter(t => !t.done);
     hearts = hearts.filter(h => !h.got && h.d > cut);
   }
@@ -952,6 +1032,11 @@
     turbo: () => { beep(330, 0.35, 'sawtooth', 0.045, 900); vibrate([15, 20, 15]); },
     warn: () => { beep(988, 0.08, 'square', 0.04); setTimeout(() => beep(988, 0.08, 'square', 0.04), 120); },
     notify: () => { beep(1568, 0.08, 'sine', 0.07); setTimeout(() => beep(2093, 0.16, 'sine', 0.07), 90); },
+    jump: () => { beep(260, 0.28, 'triangle', 0.09, 520); vibrate(15); },
+    land: () => { beep(120, 0.12, 'triangle', 0.1, -50); vibrate(20); },
+    boss: () => { [392, 392, 523].forEach((f, i) => setTimeout(() => beep(f, 0.13, 'square', 0.05), i * 110)); },
+    toss: () => beep(620, 0.22, 'triangle', 0.05, -320),
+    splash: () => { noise(0.35, 0.3); beep(260, 0.4, 'sawtooth', 0.05, -190); vibrate([60, 30, 90]); },
     stage: () => { beep(784, 0.14, 'triangle', 0.07); setTimeout(() => beep(1047, 0.22, 'triangle', 0.07), 140); },
     pop: () => { noise(0.25, 0.5); beep(700, 0.6, 'sawtooth', 0.04, -620); vibrate([150, 60, 250]); },
     goal: () => { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.22, 'square', 0.06), i * 140)); vibrate([60, 40, 60, 40, 200]); },
@@ -977,6 +1062,7 @@
     const side = keySide(e.key);
     if (side && !keys[side]) keys[side] = ++inputOrder;
     if (e.key === 'Escape' || e.key === 'p') togglePause();
+    if ((e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') && !e.repeat) jump();
     // 画面が出ているときは Enter・スペースで大きいボタンを押したことにする
     if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && document.activeElement === document.body) {
       const shown = [startScreen, pauseScreen, endScreen, clearScreen].find(o => !o.classList.contains('hidden'));
@@ -999,7 +1085,11 @@
   // 画面のどこをなぞっても効くように、ゲーム画面の外側（左右の余白）も含めて受ける
   field.addEventListener('pointerdown', e => {
     e.preventDefault();
-    touches.set(e.pointerId, { kind: 'drag', x: car.x, px: toGameX(e.clientX), order: ++inputOrder });
+    if (touches.size) { jump(); return; }   // なぞっている指とは別の指でトン → ジャンプ
+    touches.set(e.pointerId, {
+      kind: 'drag', x: car.x, px: toGameX(e.clientX), order: ++inputOrder,
+      sx: e.clientX, sy: e.clientY, t0: e.timeStamp, trail: [[e.timeStamp, e.clientX, e.clientY]], flicked: false,
+    });
     capture(field, e.pointerId);
   });
   field.addEventListener('pointermove', e => {
@@ -1008,6 +1098,13 @@
     const px = toGameX(e.clientX);
     t.x = clamp(t.x + (px - t.px) * DRAG_GAIN, 8, W - 8);
     t.px = px;
+    // 上へ素早くはじいたらジャンプ。直前 0.16 秒の動きの向きと速さで見分ける
+    // （重いスマホでは指の情報がまばらに届くので、短くしすぎると見逃す）
+    t.trail.push([e.timeStamp, e.clientX, e.clientY]);
+    while (t.trail.length > 2 && e.timeStamp - t.trail[0][0] > 160) t.trail.shift();
+    const [ot, ox, oy] = t.trail[0], up = oy - e.clientY, speed = up / Math.max(1, e.timeStamp - ot);
+    if (!t.flicked && up > 24 && speed > 0.22 && up > Math.abs(e.clientX - ox) * 1.2) { t.flicked = true; jump(); }
+    else if (t.flicked && up < 6) t.flicked = false;
   });
 
   // 残っている指は、今の車の位置から動かし直す（前の目標へ急に戻らないように）
@@ -1015,7 +1112,12 @@
     for (const t of touches.values()) if (t.kind === 'drag') t.x = car.x;
   }
   function endTouch(e) {
-    if (touches.delete(e.pointerId)) anchorTouches();
+    const t = touches.get(e.pointerId);
+    if (!t) return;
+    touches.delete(e.pointerId);
+    anchorTouches();
+    // 動かさずにトンとたたいてもジャンプ
+    if (e.type === 'pointerup' && t.t0 && e.timeStamp - t.t0 < 200 && Math.hypot(e.clientX - t.sx, e.clientY - t.sy) < 12) jump();
   }
   function clearInput() {
     touches.clear();
@@ -1042,11 +1144,12 @@
 
   // ---------- ベスト記録 ----------
   // best：これまで全部の記録 / today：今日のコースの記録（日付が変わったら新しくする）
+  const COURSE_VER = 3;   // 道の作り方を変えたら 1 増やす（今日のコースの道が変わるので、今日の記録も新しくする）
   function loadRecord(name) {
     let r = null;
     try { r = JSON.parse(load(name)); } catch (_) {}
     r = r || {};
-    return { day: r.day || '', time: r.time || null, progress: r.progress || 0, clears: r.clears || 0, laps: r.laps || [] };
+    return { day: r.day || '', ver: r.ver || 0, time: r.time || null, progress: r.progress || 0, clears: r.clears || 0, laps: r.laps || [] };
   }
   const saveRecord = (name, r) => store(name, JSON.stringify(r));
   function dayNow() {
@@ -1057,7 +1160,7 @@
   let best = loadRecord('best');
   let today = loadRecord('today');
   function checkDay() {
-    if (today.day !== dayNow()) today = { day: dayNow(), time: null, progress: 0, clears: 0, laps: [] };
+    if (today.day !== dayNow() || today.ver !== COURSE_VER) today = { day: dayNow(), ver: COURSE_VER, time: null, progress: 0, clears: 0, laps: [] };
   }
   checkDay();
   let course = 'today', courseDay = today.day;
@@ -1086,14 +1189,20 @@
   let state = 'title';
   let paused = false;
   let car, pd, base, v, turbo, turboMul, elapsed, stageIdx, laps, lapStart;
-  let readyT, crashT, arriveT, decel, nearT, nearArmed, holeArmed, msgIdx;
+  let readyT, crashT, arriveT, decel, nearT, nearArmed, holeIn, msgIdx;
   let particles, toast, split, shake, hitMark, finalTime, warnSign, boostFx, boostSeed;
+  let boss, mugs, wetT, wetMul;   // ビールおやじ、飛んでくるジョッキ、びしょ濡れの残り秒数、濡れているときの速さの倍率
   let played = false;
   let resumeT = 0, guide = true;   // 再開までの残り秒数、操作の説明を出すか（最初の 1 回だけ）
 
   function reset() {
     resetWorld();
-    car = { x: W / 2, vx: 0, th: 0, spin: 0, spinV: 0, flat: -1 };
+    boss = null;
+    mugs = [];
+    wetT = 0;
+    wetMul = 1;
+    // air：浮いている残り秒数 / cool：次に跳べるまで / want：早めに押したジャンプを覚えておく秒数
+    car = { x: W / 2, vx: 0, th: 0, air: 0, cool: 0, want: 0, over: false, spin: 0, spinV: 0, flat: -1 };
     pd = 0;
     base = STAGES[0].speed;
     v = 0;
@@ -1109,7 +1218,7 @@
     decel = 0;
     nearT = 0;
     nearArmed = true;
-    holeArmed = true;
+    holeIn = false;
     msgIdx = 1;
     particles = [];
     boostFx = 0;
@@ -1212,7 +1321,7 @@
     TIRES.forEach(([x0, x1, a, b], ti) => {
       const tx0 = car.x + x0, tx1 = car.x + x1;
       for (const dd of [a, (a + b) / 2, b]) {
-        const k = freeAt(pd + dd).find(([p, q]) => tx0 >= p && tx1 <= q);
+        const k = freeAt(pd + dd, true).find(([p, q]) => tx0 >= p && tx1 <= q);
         if (!k) {
           if (!hit) { hit = { x: (tx0 + tx1) / 2, d: pd + dd }; flat = ti; }
           continue;
@@ -1224,6 +1333,112 @@
     return { hit, flat, margin, width: k ? k[1] - k[0] : 0 };
   }
 
+  // ---------- ジャンプ ----------
+  // 浮いているあいだはタイヤが縁石に当たらない。縁石の上に着地したらパンク
+  const carH = () => car.air > 0 ? 4 * JUMP_H * (car.air / JUMP_T) * (1 - car.air / JUMP_T) : 0;
+  function jump() {
+    if (state === 'play' && !paused && resumeT <= 0) car.want = 0.18;
+  }
+  function updateJump(dt) {
+    car.want -= dt;
+    if (car.air > 0) {
+      if (probe().hit) car.over = true;
+      car.air -= dt;
+      if (car.air > 0) return;
+      car.air = 0;
+      car.cool = JUMP_COOL;
+      sfx.land();
+      for (let i = 0; i < 10; i++) particles.push({ kind: 'smoke', x: car.x + fxRnd(-16, 16), d: pd + fxRnd(-24, 24), vx: fxRnd(-50, 50), vd: fxRnd(-10, 30), r: fxRnd(2, 5), life: 0.4, max: 0.4 });
+      if (car.over && !probe().hit) addTurbo(1.0);   // 縁石をとびこえたごほうび
+      return;
+    }
+    car.cool = Math.max(0, car.cool - dt);
+    if (car.want > 0 && car.cool <= 0) {
+      car.air = JUMP_T;
+      car.want = 0;
+      car.over = false;
+      sfx.jump();
+    }
+  }
+
+  // ---------- ビールおやじ ----------
+  // 軽トラの荷台に乗って空から降ってきて、前を走りながらジョッキを投げてくる。
+  // 浴びてもパンクはしない。びしょ濡れで少しのあいだ遅くなる（タイムが縮まない）
+  function shout(text) { boss.shout = text; boss.shoutT = 1.1; }
+  function updateBoss(dt) {
+    if (!boss) {
+      const z = zones.find(q => !q.used && pd > q.d0 - 300);
+      if (!z) return;
+      z.used = true;
+      boss = { zone: z, x: W / 2, lift: 460, vy: 0, t: 0, phase: 'come', next: 0.5, n: 0, arm: 0, shout: '', shoutT: 0 };
+      sfx.boss();
+    }
+    const b = boss, z = b.zone;
+    b.t += dt;
+    b.shoutT -= dt;
+    b.arm = Math.max(0, b.arm - dt * 3);
+    if (b.phase === 'come') {
+      b.vy -= 1500 * dt;
+      b.lift += b.vy * dt;
+      if (b.lift <= 0) {
+        b.lift = 0;
+        b.vy *= -0.32;
+        if (b.vy < 60) { b.phase = 'throw'; shout(pick(BEER_LINES)); shake = Math.max(shake, 5); sfx.land(); }
+      }
+    } else if (b.phase === 'throw') {
+      b.x = W / 2 + Math.sin(b.t * 2.1) * 58;
+      b.next -= dt;
+      if (pd + v * MUG_T > z.d1) { b.phase = 'go'; b.vy = 0; shout('またな〜！'); }
+      else if (b.next <= 0 && pd > z.d0) {
+        const [off, r] = z.throws[b.n++ % z.throws.length], late = z.stage >= 8;
+        const e = edgeAt(pd + 100), x = clamp(car.x + off, e.l + 26, e.r - 26);
+        const xs = [x];
+        // 後半は 2 つ同時のことも。あいだは車が余裕で通れるだけあける
+        if (late && r < 0.5) { const y = x + (r < 0.25 ? -1 : 1) * 118; xs.push(y > e.l + 20 && y < e.r - 20 ? y : x + (r < 0.25 ? 1 : -1) * 118); }
+        for (const tx of xs) mugs.push({ x: tx, sx: b.x, t: 0, done: false, spin: fxRnd(4, 8) });
+        b.next = late ? 0.72 : 0.9;
+        b.arm = 1;
+        if (b.n % 2) shout(pick(BEER_LINES));
+        sfx.toss();
+      }
+    } else {
+      b.vy += 900 * dt;
+      b.lift += b.vy * dt;
+      if (b.lift > 700) boss = null;
+    }
+  }
+  // ジョッキの今の場所。k は 0（投げた）→ 1（車のところに届く）
+  function mugAt(m) {
+    const k = m.t / MUG_T;
+    return { k, x: m.sx + (m.x - m.sx) * Math.min(1, k), d: pd + BOSS_AHEAD * (1 - k), h: 62 + (6 - 62) * k + Math.sin(Math.min(1, k) * Math.PI) * 74 };
+  }
+  function beerDrops(x, d, n, h) {
+    for (let i = 0; i < n; i++) particles.push({ kind: 'beer', foam: i % 3 === 0, x: x + fxRnd(-12, 12), d: d + fxRnd(-10, 10), h, vx: fxRnd(-130, 130), vd: v * 0.7 + fxRnd(-40, 90), vh: fxRnd(40, 170), r: fxRnd(2.5, 6), life: 0.7, max: 0.7 });
+  }
+  function updateMugs(dt) {
+    for (const m of mugs) {
+      m.t += dt;
+      const { k } = mugAt(m), dx = Math.abs(m.x - car.x);
+      if (m.done || k < 0.94) continue;
+      if (dx < 31 && carH() < 26) {
+        m.done = true;
+        wetT = 1.5;
+        turbo = 0;
+        shake = Math.max(shake, 8);
+        beerDrops(car.x, pd + 14, 26, 20);
+        sfx.splash();
+        showToast('🔊 ' + pick(WET_LINES));
+        if (boss) shout('カンパーイ！');
+      } else if (k > 1.03) {
+        m.done = true;
+        beerDrops(m.x, pd, 12, 4);
+        sfx.splash();
+        if (dx < 62) addTurbo(0.8);   // すれすれでよけた
+      }
+    }
+    mugs = mugs.filter(m => !m.done);
+  }
+
   function crash(info) {
     state = 'crash';
     crashT = 0;
@@ -1232,6 +1447,7 @@
     car.spinV = (info.hit.x < car.x ? 1 : -1) * 9;
     shake = 12;
     turbo = 0;
+    if (boss) shout('わはは！');
     sfx.pop();
     for (let i = 0; i < 14; i++) {
       particles.push({ kind: 'smoke', x: info.hit.x, d: info.hit.d, vx: fxRnd(-40, 40), vd: fxRnd(-20, 60), r: fxRnd(5, 10), life: fxRnd(0.6, 1.2), max: 1.2 });
@@ -1262,6 +1478,7 @@
       p.life -= dt;
       p.x += p.vx * dt;
       p.d += p.vd * dt;
+      if (p.vh !== undefined) { p.h = Math.max(0, p.h + p.vh * dt); p.vh -= 520 * dt; }
       if (p.kind === 'smoke') p.r += dt * 14;
     }
     particles = particles.filter(p => p.life > 0);
@@ -1286,21 +1503,25 @@
       if (si !== stageIdx) enterStage(si);
 
       // 速さ
-      base += clamp(STAGES[si].speed - base, -80 * dt, 80 * dt);
+      const inSlow = slows.some(z => pd > z.d0 && pd < z.d1);
+      const aim = STAGES[si].speed * (inSlow ? SLOW : 1);
+      base += clamp(aim - base, -260 * dt, 110 * dt);
+      wetT = Math.max(0, wetT - dt);
+      wetMul += clamp((wetT > 0.4 ? 0.5 : 1) - wetMul, -4 * dt, 1.6 * dt);
       turbo = Math.max(0, turbo - dt);
       turboMul += clamp((turbo > 0 ? TURBO : 1) - turboMul, -TURBO_RAMP * dt, TURBO_RAMP * dt);
-      v = base * turboMul;
+      v = base * turboMul * wetMul;
 
       // ハンドル。0.08 秒で横の最高速まで上がる。なぞり操作は目標の位置でピタッと止まる
       const steer = steerOf(si), acc = steer / 0.08 * dt;
       const t = activeInput();
       const drag = t && t.kind === 'drag';
       const rest = drag ? t.x - car.x : 0;           // 目標まであと何 px か
-      const want = drag ? clamp(rest / dt, -steer, steer) : t ? t.dir * steer : 0;
+      const want = drag ? clamp(rest / Math.max(dt, 1e-4), -steer, steer) : t ? t.dir * steer : 0;
       if (drag && car.vx * rest < 0) car.vx = 0;     // 切り返しはすぐ効かせる
       car.vx += clamp(want - car.vx, -acc, acc);
       // 目標に着いても横の速さは 0 に戻さない。戻すと、なぞり続けているあいだ何度も止まってガタつく
-      if (drag && Math.abs(car.vx * dt) > Math.abs(rest)) car.vx = rest / dt;
+      if (drag && Math.abs(car.vx * dt) > Math.abs(rest)) car.vx = rest / Math.max(dt, 1e-4);
       car.x = clamp(car.x + car.vx * dt, 8, W - 8);
       // 車は進んでいる方向を向く
       car.th += (clamp(Math.atan2(car.vx, v), -TH_MAX, TH_MAX) - car.th) * Math.min(1, dt * 16);
@@ -1308,10 +1529,14 @@
       pd += v * dt;
       elapsed += dt;
 
-      // 当たり判定とギリギリ判定
-      const pr = probe();
-      if (pr.hit) { crash(pr); return; }
-      if (pr.margin <= NEAR_PX) {
+      updateJump(dt);
+      updateBoss(dt);
+      updateMugs(dt);
+
+      // 当たり判定とギリギリ判定（浮いているあいだは、どちらもなし）
+      const flying = car.air > 0, pr = probe();
+      if (pr.hit && !flying) { crash(pr); return; }
+      if (!flying && !inSlow && pr.margin <= NEAR_PX) {
         nearT += dt;
         if (nearArmed && nearT >= 0.2) { nearArmed = false; addTurbo(1.0); }
       } else {
@@ -1333,9 +1558,9 @@
         }
       }
       const gap = STAGES[si].gap;
-      if (pr.width <= 2 * CAR_HALF + gap + 6) {
-        if (holeArmed) { holeArmed = false; addTurbo(1.5); }
-      } else if (pr.width > 2 * CAR_HALF + gap + 20) holeArmed = true;
+      // 針の穴のターボは、抜けたあとに出す（入ったときに出すと、いちばん狭いところで速くなってしまう）
+      if (!flying && pr.width <= 2 * CAR_HALF + gap + 6) holeIn = true;
+      else if (holeIn && pr.width > 2 * CAR_HALF + gap + 20) { holeIn = false; addTurbo(1.5); }
       for (const tg of tags) {
         if (tg.done || pd < tg.d) continue;
         tg.done = true;
@@ -1843,6 +2068,12 @@
           stripes(x, y, w, h, '#fff', '#e0392f', 7);
           rr(ctx, x, y, w, h, 3); ctx.strokeStyle = '#7a1d17'; ctx.lineWidth = 1.5; ctx.stroke();
           break;
+        case 'hurdle':
+          rr(ctx, x, y, w, h, 3);
+          stripes(x, y, w, h, '#ffd23f', '#26282e', 9);
+          ctx.strokeStyle = 'rgba(255,210,63,.8)'; ctx.lineWidth = 4;
+          for (const q of [34, 58, 82]) { ctx.beginPath(); ctx.moveTo(x + w / 2 - 14, y + h + q); ctx.lineTo(x + w / 2, y + h + q - 12); ctx.lineTo(x + w / 2 + 14, y + h + q); ctx.stroke(); }
+          break;
         case 'slalom':
           rr(ctx, x, y, w, h, 4);
           stripes(x, y, w, h, st.curb, st.stripe || '#d8433a', 8);
@@ -1890,7 +2121,8 @@
       c.rotate(-Math.PI / 4);
       c.strokeStyle = '#222'; c.lineWidth = 2.5;
       c.beginPath();
-      if (s.kind === 'crank') { c.moveTo(-5, 8); c.lineTo(-5, 0); c.lineTo(5, 0); c.lineTo(5, -8); }
+      if (s.kind === 'jump') { c.moveTo(-6, 0); c.lineTo(0, -7); c.lineTo(6, 0); c.moveTo(-6, 7); c.lineTo(0, 0); c.lineTo(6, 7); }
+      else if (s.kind === 'crank') { c.moveTo(-5, 8); c.lineTo(-5, 0); c.lineTo(5, 0); c.lineTo(5, -8); }
       else { c.arc(0, 0, 6, -Math.PI * 0.2, Math.PI * 1.5); }
       c.stroke();
     }
@@ -1903,7 +2135,7 @@
     c.fillText(SIGN_TEXT[s.kind], 0, 28);
   }
 
-  const SIGN_TEXT = { crank: 'クランク', round: 'ロータリー', closed: '通行止め' };
+  const SIGN_TEXT = { jump: 'ジャンプ', crank: 'クランク', round: 'ロータリー', closed: '通行止め' };
   function drawSigns() {
     for (const s of signs) {
       const y = yOf(s.d);
@@ -1955,10 +2187,10 @@
     ctx.strokeStyle = '#f4c7a1'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x + 12, y); ctx.lineTo(x + 20 + Math.cos(wave) * 4, y - 10 + Math.sin(wave) * 4); ctx.stroke();
     ctx.lineCap = 'butt';
-    if (partnerReady) {
+    if (photos.partner.img) {
       ctx.save();
       ctx.beginPath(); ctx.arc(x, y - 2, 10, 0, Math.PI * 2); ctx.clip();
-      ctx.drawImage(partnerImg, x - 10, y - 12, 20, 20);
+      ctx.drawImage(photos.partner.img, x - 10, y - 12, 20, 20);
       ctx.restore();
       ctx.strokeStyle = '#ff7aa8'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x, y - 2, 10, 0, Math.PI * 2); ctx.stroke();
@@ -2039,6 +2271,9 @@
         ctx.strokeStyle = p.kind === 'streak' ? `rgba(150,230,255,${0.8 * a})` : `rgba(255,255,255,${0.35 * a})`;
         ctx.lineWidth = 2 * Math.max(0.6, q.s);
         ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(e.x, e.y); ctx.stroke();
+      } else if (p.kind === 'beer') {
+        ctx.fillStyle = p.foam ? `rgba(255,250,238,${a})` : `rgba(242,165,22,${a})`;
+        ctx.beginPath(); ctx.arc(q.x, q.y, p.r * q.s, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'heart') {
         ctx.fillStyle = `rgba(255,93,143,${a})`;
         heartPath(ctx, q.x, q.y, p.r * q.s);
@@ -2047,7 +2282,17 @@
     }
   }
 
+  function drawWet() {
+    const a = Math.min(1, wetT / 0.6);
+    for (let i = 0; i < 26; i++) {
+      const side = i % 2 ? 1 : 0, y = 70 + hash(i * 3.1) * (H - 70), r = 10 + hash(i * 5.3) * 24;
+      ctx.fillStyle = i % 3 ? `rgba(255,250,238,${0.8 * a})` : `rgba(242,165,22,${0.6 * a})`;
+      ctx.beginPath(); ctx.arc(side * W + (side ? 1 : -1) * (r * 0.35 - hash(i) * 10), y + (1.5 - wetT) * 60, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
   function drawHUD() {
+    if (wetT > 0) drawWet();
     ctx.fillStyle = 'rgba(12,24,38,.6)';
     ctx.fillRect(0, 0, W, 56);
     const si = Math.max(0, stageIdx);
@@ -2107,9 +2352,9 @@
       const ax = bx + 21, ay = byy + 21;
       ctx.fillStyle = '#ffd6e5';
       ctx.beginPath(); ctx.arc(ax, ay, 15, 0, Math.PI * 2); ctx.fill();
-      if (partnerReady) {
+      if (photos.partner.img) {
         ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, 15, 0, Math.PI * 2); ctx.clip();
-        ctx.drawImage(partnerImg, ax - 15, ay - 15, 30, 30); ctx.restore();
+        ctx.drawImage(photos.partner.img, ax - 15, ay - 15, 30, 30); ctx.restore();
       } else {
         ctx.fillStyle = '#ff5d8f'; heartPath(ctx, ax, ay + 2, 10); ctx.fill();
       }
@@ -2122,7 +2367,7 @@
     // 標識の予告
     if (warnSign && state === 'play') {
       const msg = warnSign.kind === 'closed' ? (warnSign.side < 0 ? '左は通行止め  右へ ▶' : '◀ 左へ  右は通行止め')
-        : warnSign.kind === 'crank' ? '⚠ クランク注意' : '⚠ ロータリー';
+        : warnSign.kind === 'crank' ? '⚠ クランク　徐行' : warnSign.kind === 'jump' ? '⬆ 上にはじいてジャンプ！' : '⚠ ロータリー';
       ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'center';
       const blink = Math.floor(performance.now() / 250) % 2;
@@ -2196,6 +2441,78 @@
     ctx.restore();
   }
 
+  // ジョッキが落ちてくるところの印。近づくほど濃く、輪が縮む
+  function drawMugMarks() {
+    for (const m of mugs) {
+      const { k } = mugAt(m), q = place(m.x, pd + 8);
+      if (!q) continue;
+      const flat = solid ? 0.55 : 1, r = 26 * q.s;
+      ctx.fillStyle = `rgba(255,70,50,${0.18 + 0.3 * Math.min(1, k)})`;
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, r, r * flat, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,60,40,.95)'; ctx.lineWidth = 3;
+      const o = r * (1 + 1.3 * Math.max(0, 1 - k));
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, o, o * flat, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  // 次に跳べるまでの小さな輪（車のそば）
+  function drawJumpGauge() {
+    if (state !== 'play' || car.cool <= 0) return;
+    const q = place(car.x + 26, pd - 14, 6);
+    if (!q) return;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(12,24,38,.45)';
+    ctx.beginPath(); ctx.arc(q.x, q.y, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#7dffb0';
+    ctx.beginPath(); ctx.arc(q.x, q.y, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - car.cool / JUMP_COOL)); ctx.stroke();
+  }
+  function drawBossShout() {
+    if (!boss || boss.shoutT <= 0 || boss.lift > 260) return;
+    const q = place(boss.x, pd + BOSS_AHEAD, solid ? 100 + boss.lift : 0);
+    if (!q) return;
+    ctx.font = '900 20px "Hiragino Sans", "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    const w = ctx.measureText(boss.shout).width / 2 + 10, x = clamp(q.x, w, W - w), y = q.y - (solid ? 8 : 44);
+    ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.strokeText(boss.shout, x, y);
+    ctx.fillStyle = '#d9412b'; ctx.fillText(boss.shout, x, y);
+  }
+  // ビールおやじと軽トラ（真上の画面用）
+  function drawBoss2D() {
+    const x = boss.x, y = yOf(pd + BOSS_AHEAD) - boss.lift;
+    ctx.fillStyle = '#eef1f3'; rr(ctx, x - 24, y - 58, 48, 28, 7); ctx.fill();
+    ctx.fillStyle = '#23384a'; rr(ctx, x - 19, y - 56, 38, 9, 3); ctx.fill();
+    ctx.fillStyle = '#dfe4e8'; ctx.fillRect(x - 25, y - 28, 50, 58);
+    ctx.fillStyle = '#9aa4ad'; ctx.fillRect(x - 21, y - 24, 42, 50);
+    ctx.fillStyle = '#2f5fa8'; ctx.beginPath(); ctx.ellipse(x, y + 4, 20, 12, 0, 0, Math.PI * 2); ctx.fill();
+    if (photos.boss.img) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, 21, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(photos.boss.img, x - 21, y - 21, 42, 42);
+      ctx.restore();
+      ctx.strokeStyle = '#f2a516'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, 21, 0, Math.PI * 2); ctx.stroke();
+      return;
+    }
+    ctx.fillStyle = '#f4c19a'; ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y + 4, 17, Math.PI * 1.18, Math.PI * 1.82); ctx.stroke();
+    ctx.strokeStyle = '#3a2418'; ctx.lineWidth = 2;
+    for (const q of [-6, 6]) { ctx.beginPath(); ctx.arc(x + q, y + 1, 3, Math.PI, 0); ctx.stroke(); }
+    ctx.fillStyle = '#ee8d78'; ctx.beginPath(); ctx.arc(x, y + 5, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 8, y + 10); ctx.lineTo(x + 8, y + 10); ctx.stroke();
+  }
+  function drawMug2D(m) {
+    const q = mugAt(m);
+    ctx.save();
+    ctx.translate(q.x, yOf(q.d));
+    ctx.rotate(m.t * m.spin);
+    const z = 1 + q.h / 110;
+    ctx.scale(z, z);
+    ctx.strokeStyle = '#fff3c8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(9, 1, 5, -1.3, 1.3); ctx.stroke();
+    ctx.fillStyle = '#f2a516'; rr(ctx, -8, -8, 16, 18, 3); ctx.fill();
+    ctx.fillStyle = '#fffaf0'; rr(ctx, -9, -11, 18, 7, 3.5); ctx.fill();
+    ctx.restore();
+  }
+
   function draw(dt = 0, ms = 0) {
     ctx.save();
     if (solid) {
@@ -2212,7 +2529,20 @@
       ctx.beginPath(); ctx.ellipse(hit.x, hit.y, 12 * hit.s, (solid ? 7 : 12) * hit.s, 0, 0, Math.PI * 2); ctx.stroke();
     }
     const st = STYLES[styleKeyAt(pd)];
-    if (!solid) drawCar(ctx, car.x, carY(), car.th + car.spin, car.flat, !!st.glow);
+    drawMugMarks();
+    if (!solid) {
+      if (boss) drawBoss2D();
+      for (const m of mugs) drawMug2D(m);
+      const up = carH() / JUMP_H;
+      if (up > 0) { ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(car.x + 10 * up, carY() + 26 * up, 15, 25, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.save();
+      ctx.translate(car.x, carY() - up * 14);
+      ctx.scale(1 + up * 0.32, 1 + up * 0.32);
+      drawCar(ctx, 0, 0, car.th + car.spin, car.flat, !!st.glow);
+      ctx.restore();
+    }
+    drawJumpGauge();
+    drawBossShout();
     if (hit) drawBurst(hit.x, hit.y - (solid ? 75 : 0));   // 立体では車が大きいので、車を隠さない高さに
     if (boostFx > 0) drawBoost();
     ctx.restore();
@@ -2244,8 +2574,9 @@
       ctx.font = 'bold 16px sans-serif';
       ctx.lineWidth = 5;
       ctx.strokeStyle = 'rgba(12,24,38,.8)';
-      ctx.strokeText('指でなぞってハンドル', W / 2, fy + 46);
-      ctx.fillText('指でなぞってハンドル', W / 2, fy + 46);
+      const text = 'なぞってハンドル・上にはじいてジャンプ';
+      ctx.strokeText(text, W / 2, fy + 46);
+      ctx.fillText(text, W / 2, fy + 46);
     }
   }
 
@@ -2259,15 +2590,20 @@
     $('titleCar').src = cv.toDataURL();
   })();
 
-  // ---------- 相手の写真えらび ----------
+  // ---------- 写真えらび ----------
   // 写真は端末の中だけで使い、どこにも送らない
   (() => {
-    const file = $('photoFile'), crop = $('cropScreen'), cv = $('cropCanvas'), zoom = $('cropZoom'), note = $('photoNote');
+    const file = $('photoFile'), screen = $('photoScreen'), crop = $('cropScreen'), cv = $('cropCanvas'), zoom = $('cropZoom'), note = $('photoNote');
     const c = cv.getContext('2d');
     const SIZE = 520, OUT = 320;
-    let img = null, ox = 0, oy = 0, grab = null;
-    const refresh = () => { $('photoResetBtn').hidden = !load('partner'); };
+    let kind = 'partner', img = null, ox = 0, oy = 0, grab = null;
+    const each = (attr, f) => screen.querySelectorAll(`[${attr}]`).forEach(b => f(b, b.getAttribute(attr)));
+    const refresh = () => each('data-reset', (b, k) => { b.hidden = !load(k); });
     refresh();
+    $('photoBtn').addEventListener('click', () => { note.hidden = true; screen.classList.remove('hidden'); });
+    $('photoClose').addEventListener('click', () => screen.classList.add('hidden'));
+    each('data-pick', (b, k) => b.addEventListener('click', () => { kind = k; note.hidden = true; file.click(); }));
+    each('data-reset', (b, k) => b.addEventListener('click', () => { store(k, null); setPhoto(k); refresh(); }));
 
     function layout() {
       const k = Math.max(SIZE / img.naturalWidth, SIZE / img.naturalHeight) * parseFloat(zoom.value);
@@ -2287,7 +2623,6 @@
       img = null;
     }
 
-    $('photoBtn').addEventListener('click', () => { note.hidden = true; file.click(); });
     file.addEventListener('change', () => {
       const f = file.files && file.files[0];
       file.value = '';
@@ -2325,26 +2660,21 @@
       out.width = out.height = OUT;
       out.getContext('2d').drawImage(img, ...layout().map(n => n * OUT / SIZE));
       const data = out.toDataURL('image/jpeg', 0.85);
-      store('partner', data);
-      setPartner(data);
+      store(kind, data);
+      setPhoto(kind);
       refresh();
       close();
-    });
-    $('photoResetBtn').addEventListener('click', () => {
-      store('partner', null);
-      setPartner(CFG.partner);
-      refresh();
     });
   })();
 
   // ---------- 立体の画面 ----------
   // three.js が読めない・3D が動かない端末では、真上から見た画面のまま遊べる
   const GAME = {
-    W, STAGES, STYLES, stageStart, stageAt, styleKeyAt, GOAL_D, PLAZA_L, PLAZA_R, hash, heartSprite, drawSignFace, edgeAt, carY, partnerImg,
+    W, STAGES, STYLES, stageStart, stageAt, styleKeyAt, GOAL_D, PLAZA_L, PLAZA_R, hash, heartSprite, drawSignFace, edgeAt, carY, photo: kind => photos[kind].img,
     get H() { return H; }, get pts() { return pts; }, get islands() { return islands; }, get signs() { return signs; }, get hearts() { return hearts; },
     get genD() { return genD; }, get worldId() { return worldId; }, get pd() { return pd; }, get car() { return car; }, get v() { return state === 'ready' || paused ? 0 : v; },
     get state() { return state; }, get turboMul() { return turboMul; }, get shake() { return shake; }, get crashT() { return crashT; },
-    get partnerReady() { return partnerReady; },
+    get carH() { return carH(); }, get boss() { return boss; }, get mugs() { return mugs; }, mugAt, BOSS_AHEAD, JUMP_H,
   };
   function setSolid(on) {
     solid = on && !!view3d;
@@ -2377,11 +2707,12 @@
   showBest();
   let last = performance.now();
   function frame(now) {
-    const ms = now - last, dt = Math.min(0.033, ms / 1000);
+    requestAnimationFrame(frame);   // 途中で何かあっても、次のコマは必ず呼ぶ
+    // 開いた直後は now が last より前のことがあるので、マイナスにしない
+    const ms = Math.max(0, now - last), dt = Math.min(0.033, ms / 1000);
     last = now;
     if (!paused) update(dt);
     draw(paused ? 0 : dt, ms);
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();
