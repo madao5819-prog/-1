@@ -203,6 +203,14 @@
     background: rgba(255,247,230,.15);
     box-shadow: none;
   }
+  /* 3D / 2D の切り替え（3D版だけに出る） */
+  #viewSwitch { display: flex; padding: 3px; border-radius: 999px; background: rgba(255,247,230,.14); }
+  #viewSwitch[hidden] { display: none; }
+  .overlay #viewSwitch button {
+    min-width: 72px; min-height: 40px; margin: 0; padding: 8px 18px; font-size: 15px;
+    background: transparent; color: var(--panel); box-shadow: none;
+  }
+  .overlay #viewSwitch button[aria-pressed="true"] { background: var(--panel); color: var(--ink); }
   .small { font-size: 13px !important; opacity: .8; }
   .best { color: var(--accent); font-weight: bold; }
 
@@ -231,6 +239,9 @@
   <p class="best" id="bestText"></p>
   <button class="soundBtn">🔊</button>
   <button id="startBtn">スタート</button>
+  <div id="viewSwitch" role="group" aria-label="画面の切り替え" hidden>
+    <button data-view="3d">3D</button><button data-view="2d">2D</button>
+  </div>
 </div>
 
 <div class="overlay hidden" id="pauseScreen">
@@ -270,7 +281,12 @@
   let H = 640;
   // 3D版だけ：盤面の描画を src3d/view3d.js に任せる（ルールと難しさは2D版と共通）。
   // 3D を使えないスマホでは null になり、2D で描く
-  const view = window.createView3D ? window.createView3D(document.getElementById('game'), W) : null;
+  // 遊ぶ人がタイトル画面で 2D を選んでいるときも null
+  const VIEW_KEY = 'beer-dodge-view';
+  let want2d = false;
+  try { want2d = localStorage.getItem(VIEW_KEY) === '2d'; } catch (_) {}
+  const view = window.createView3D && !want2d ? window.createView3D(document.getElementById('game'), W) : null;
+  document.documentElement.classList.toggle('neon', !!view);
   // レベルアップに必要な杯数。Lv.1・2 はすぐ越えられるように少なく、そこから先は
   // 飛んでくる量（間隔・方向の数・人数）に合わせて、どのレベルも5秒前後で進むようにしている
   const LEVEL_SIZES = [2, 3, 6, 8, 8, 14, 18, 20, 20, 22, 24, 26, 28, 30, 48, 54, 60];
@@ -482,6 +498,21 @@
       : '';
   }
   showBest();
+
+  // ---------- 3D / 2D の切り替え ----------
+  // 画面の作りが最初から違うので、選んだ方を覚えて開き直す。記録は共通
+  if (window.createView3D && (view || want2d)) {
+    $('viewSwitch').hidden = false;
+    document.querySelectorAll('#viewSwitch button').forEach(b => {
+      const on = (b.dataset.view === '3d') === !!view;
+      b.setAttribute('aria-pressed', on);
+      b.addEventListener('click', () => {
+        if (on) return;
+        try { localStorage.setItem(VIEW_KEY, b.dataset.view); } catch (_) { return; }
+        location.reload();
+      });
+    });
+  }
 
   // ---------- 難易度 ----------
   // レベルが上がるほど速く・多く・容赦なくなる。Lv.9 以降はかなり理不尽。
