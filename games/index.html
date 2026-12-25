@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noimageindex">
+<meta name="theme-color" content="#1b1640">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ミニゲーム">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>ミニゲーム集</title>
+<style>
+  :root {
+    --bg: #1b1640;
+    --bg2: #2a1f5c;
+    --ink: #ffffff;
+    --sub: #c9c3ee;
+    --card: #ffffff;
+    --card-ink: #231c48;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  body {
+    background: linear-gradient(180deg, var(--bg2), var(--bg) 60%) fixed;
+    padding: calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+             calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  }
+  body.playing { overflow: hidden; }
+  header { text-align: center; margin: 8px 0 20px; }
+  header img { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  h1 { font-size: 26px; margin: 10px 0 4px; letter-spacing: .04em; }
+  header p { margin: 0; color: var(--sub); font-size: 14px; }
+
+  .hint {
+    max-width: 520px; margin: 0 auto 18px; padding: 12px 14px;
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
+    border-radius: 14px; font-size: 14px; line-height: 1.6; color: var(--ink);
+    display: none; position: relative;
+  }
+  .hint.show { display: block; }
+  .hint b { color: #ffd66b; }
+  .hint .close {
+    position: absolute; top: 4px; right: 6px; border: 0; background: none;
+    color: var(--sub); font-size: 20px; padding: 4px 8px;
+  }
+
+  .list { max-width: 520px; margin: 0 auto; display: grid; gap: 14px; }
+  .card {
+    display: flex; align-items: center; gap: 14px; width: 100%;
+    background: var(--card); color: var(--card-ink);
+    border: 0; border-radius: 20px; padding: 14px; text-align: left;
+    font: inherit; box-shadow: 0 6px 0 var(--shade, #999), 0 10px 20px rgba(0,0,0,.25);
+    transition: transform .08s;
+    position: relative;
+  }
+  .card:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--shade, #999), 0 6px 12px rgba(0,0,0,.25); }
+  .card img { width: 72px; height: 72px; border-radius: 16px; flex: none; object-fit: cover; background: var(--accent, #eee); }
+  .card .name { font-size: 20px; font-weight: bold; margin-bottom: 4px; }
+  .card .desc { font-size: 13px; color: #5b5480; line-height: 1.5; }
+  .card .new {
+    position: absolute; top: -8px; right: 12px; background: #ff4d6d; color: #fff;
+    font-size: 12px; font-weight: bold; padding: 3px 9px; border-radius: 999px;
+  }
+  .extras { display: flex; gap: 8px; margin-top: -4px; padding-left: 4px; flex-wrap: wrap; }
+  .extras button {
+    border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: var(--ink);
+    font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px;
+  }
+  footer { text-align: center; color: var(--sub); font-size: 12px; margin-top: 28px; opacity: .8; }
+
+  /* ゲームを遊ぶ画面 */
+  #player {
+    position: fixed; inset: 0; z-index: 10; background: #000;
+    display: none; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #player.show { display: flex; }
+  #bar {
+    flex: none; height: 38px; display: flex; align-items: center; gap: 8px;
+    padding: 0 8px; background: var(--bg); color: var(--ink);
+  }
+  #back {
+    border: 0; background: rgba(255,255,255,.14); color: var(--ink);
+    font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px;
+  }
+  #title { font-size: 14px; color: var(--sub); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #frame { flex: 1; width: 100%; border: 0; background: #000; display: block; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <h1>ミニゲーム集</h1>
+  <p>遊びたいゲームをタップ！</p>
+</header>
+
+<div class="hint" id="hint">
+  <button class="close" id="hintClose" aria-label="閉じる">×</button>
+  <b>ホーム画面に置くと、アプリみたいに遊べます</b><br>
+  Safariの下にある共有ボタン（□に↑）→「ホーム画面に追加」をタップ。
+</div>
+
+<main class="list" id="list"></main>
+<footer id="footer"></footer>
+
+<div id="player" aria-hidden="true">
+  <div id="bar">
+    <button id="back">← 一覧へ</button>
+    <span id="title"></span>
+  </div>
+  <iframe id="frame" title="ゲーム" allow="autoplay; fullscreen; web-share; clipboard-write; accelerometer; gyroscope"></iframe>
+</div>
+
+<script src="games.js"></script>
+<script>
+(() => {
+  const GAMES = window.GAMES || [];
+  const list = document.getElementById('list');
+  const player = document.getElementById('player');
+  const frame = document.getElementById('frame');
+  const title = document.getElementById('title');
+
+  // 一覧の id → ゲーム（サブのボタンも含める）
+  const byId = {};
+  GAMES.forEach(g => {
+    byId[g.id] = { name: g.name, url: g.url };
+    (g.extra || []).forEach(x => { byId[x.id] = { name: g.name + '（' + x.label.replace(/で遊ぶ$/, '') + '）', url: x.url }; });
+  });
+
+  const isNew = d => {
+    if (!d) return false;
+    const days = (Date.now() - new Date(d + 'T00:00:00+09:00').getTime()) / 86400000;
+    return days >= 0 && days < 14;
+  };
+  const shade = hex => {
+    const n = parseInt(hex.slice(1), 16);
+    const f = v => Math.max(0, Math.round(v * 0.7)).toString(16).padStart(2, '0');
+    return '#' + f(n >> 16) + f((n >> 8) & 255) + f(n & 255);
+  };
+
+  GAMES.forEach(g => {
+    const card = document.createElement('button');
+    card.className = 'card';
+    card.style.setProperty('--accent', g.color || '#eee');
+    card.style.setProperty('--shade', shade(g.color || '#999999'));
+    const img = document.createElement('img');
+    img.src = g.icon; img.alt = '';
+    const text = document.createElement('div');
+    const name = document.createElement('div'); name.className = 'name'; name.textContent = g.name;
+    const desc = document.createElement('div'); desc.className = 'desc'; desc.textContent = g.desc || '';
+    text.append(name, desc);
+    card.append(img, text);
+    if (isNew(g.added)) {
+      const b = document.createElement('span'); b.className = 'new'; b.textContent = 'NEW'; card.append(b);
+    }
+    card.addEventListener('click', () => open(g.id));
+    list.append(card);
+    if (g.extra && g.extra.length) {
+      const ex = document.createElement('div'); ex.className = 'extras';
+      g.extra.forEach(x => {
+        const b = document.createElement('button'); b.textContent = x.label;
+        b.addEventListener('click', () => open(x.id));
+        ex.append(b);
+      });
+      list.append(ex);
+    }
+  });
+  document.getElementById('footer').textContent = GAMES.length + 'こ のゲーム';
+
+  function show(id) {
+    const g = byId[id];
+    if (!g) { hide(); return; }
+    title.textContent = g.name;
+    if (frame.dataset.id !== id) { frame.src = g.url; frame.dataset.id = id; }
+    player.classList.add('show'); player.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('playing');
+  }
+  function hide() {
+    player.classList.remove('show'); player.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('playing');
+    frame.src = 'about:blank'; delete frame.dataset.id;   // 音やゲームを止める
+  }
+  function open(id) {
+    if (location.hash !== '#' + id) history.pushState({ fromList: true }, '', '#' + id);
+    show(id);
+  }
+  document.getElementById('back').addEventListener('click', () => {
+    if (history.state && history.state.fromList) history.back();
+    else { history.replaceState(null, '', location.pathname); hide(); }
+  });
+  window.addEventListener('popstate', () => {
+    const id = location.hash.slice(1);
+    if (id && byId[id]) show(id); else hide();
+  });
+  const first = location.hash.slice(1);
+  if (first && byId[first]) show(first);
+
+  // ホーム画面に追加の案内（iPhoneのSafariで、まだ追加していないときだけ）
+  const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('minigames.hintDismissed') === '1'; } catch (_) {}
+  const hint = document.getElementById('hint');
+  if (ios && !standalone && !dismissed) hint.classList.add('show');
+  document.getElementById('hintClose').addEventListener('click', () => {
+    hint.classList.remove('show');
+    try { localStorage.setItem('minigames.hintDismissed', '1'); } catch (_) {}
+  });
+})();
+</script>
+</body>
+</html>

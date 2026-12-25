@@ -1,0 +1,2389 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noimageindex">
+<meta name="theme-color" content="#16263a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="えんせきよけ">
+<title>えんせきよけ</title>
+<style>
+  :root {
+    --bg: #16263a;
+    --panel: #f2fbff;
+    --ink: #13293d;
+    --accent: #7cc8e8;
+    --accent-dark: #3d8fb5;
+    --pink: #ff7aa8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #field {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  canvas { display: block; }
+  /* 立体の画面（下）と、文字や煙を描く 2D の画面（上）を重ねる */
+  #stack { position: relative; }
+  #stack #scene { position: absolute; inset: 0; }
+  #stack #game { position: relative; }
+
+  #pauseBtn {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top));
+    right: calc(8px + env(safe-area-inset-right));
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(19,41,61,.75);
+    color: var(--panel);
+    font-size: 16px;
+    font-weight: bold;
+    display: none;
+  }
+  #pauseBtn.show { display: block; }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+    text-align: center;
+    background: rgba(22, 38, 58, .84);
+    color: var(--panel);
+    z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+  /* 画面が低いスマホでは中身をスクロールできるようにする */
+  .overlay { overflow-y: auto; touch-action: pan-y; }
+  .overlay > :first-child { margin-top: auto; }
+  .overlay > :last-child { margin-bottom: auto; }
+  .overlay h1 {
+    margin: 0;
+    font-size: 42px;
+    letter-spacing: .05em;
+    color: var(--accent);
+    text-shadow: 0 3px 0 #1d5674;
+  }
+  .overlay p { margin: 0; line-height: 1.7; font-size: 16px; }
+  .overlay button {
+    margin-top: 6px;
+    min-width: 220px;
+    font: inherit;
+    font-size: clamp(18px, 5.6vw, 22px);
+    font-weight: bold;
+    padding: 16px clamp(16px, 6vw, 36px);
+    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--ink);
+    box-shadow: 0 6px 0 var(--accent-dark);
+  }
+  .overlay button:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--accent-dark); }
+  .overlay button.sub {
+    background: transparent;
+    color: var(--panel);
+    box-shadow: none;
+    border: 2px solid rgba(242,251,255,.5);
+    font-size: clamp(14px, 4.1vw, 16px);
+    padding: 10px clamp(14px, 5vw, 24px);
+  }
+  .overlay button.share { background: var(--pink); box-shadow: 0 6px 0 #b8466e; font-size: 18px; padding: 12px 28px; }
+  .small { font-size: 13px !important; opacity: .85; }
+  .shareText { -webkit-user-select: text; user-select: text; word-break: break-all; max-width: 320px; }
+  [hidden] { display: none !important; }
+  .best { color: var(--accent); font-weight: bold; }
+  .carImg { width: 84px; height: 126px; }
+  .carImg.solid { width: 180px; height: 150px; margin-bottom: -18px; }
+  #startScreen { background: linear-gradient(rgba(22, 38, 58, .55), rgba(22, 38, 58, .93) 45%); }
+  @media (max-height: 640px) { #startScreen { gap: 8px; padding-block: 12px; } #startScreen .carImg { width: 48px; height: 72px; } #startScreen .carImg.solid { width: 108px; height: 90px; margin-bottom: -10px; } #startScreen h1 { font-size: 34px; } #startScreen p { line-height: 1.5; } }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .overlay .chips button { min-width: 0; min-height: 44px; margin-top: 0; font-size: clamp(12px, 3.7vw, 14px); padding: 8px clamp(9px, 3.4vw, 16px); }
+  #cropScreen { background: var(--bg); z-index: 25; }
+  #cropScreen h1 { font-size: 26px; }
+  #cropCanvas { width: 260px; height: 260px; border-radius: 50%; border: 5px solid var(--pink); touch-action: none; background: #222; }
+  #cropZoom { width: 230px; height: 32px; accent-color: var(--pink); }
+  .avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 4px solid var(--pink);
+    background: #ffd6e5 center / cover no-repeat;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    color: var(--pink);
+  }
+  .bubble {
+    display: inline-block;
+    background: var(--panel);
+    color: var(--ink);
+    border-radius: 18px;
+    padding: 8px 18px;
+    font-weight: bold;
+  }
+  .bigTime { font-size: 40px !important; font-weight: bold; color: #fff; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+  .diff.good { color: #7dffb0; }
+  .diff.bad { color: #ffb0b0; }
+  details { font-size: 13px; opacity: .9; }
+  details summary { cursor: pointer; }
+  .laps { margin-top: 6px; display: grid; grid-template-columns: auto auto; gap: 2px 14px; text-align: left; font-variant-numeric: tabular-nums; }
+
+  /* クリア画面：紙吹雪とハートが舞う */
+  #clearScreen {
+    z-index: 26;
+    background: radial-gradient(circle at 50% 35%, #2d5a7c 0%, #16263a 70%);
+  }
+  #clearScreen > * { margin-top: 0; margin-bottom: 0; position: relative; z-index: 1; }
+  #clearScreen > #confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  #clearScreen .congrats { font-size: clamp(30px, 10vw, 46px); white-space: nowrap; color: #ffd34d; text-shadow: 0 3px 0 #8a6200; animation: pop 1.2s ease-in-out infinite alternate; }
+  @keyframes pop { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+  #rotate { display: none; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #rotate { display: flex; z-index: 30; background: var(--bg); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="field"><div id="stack"><canvas id="scene"></canvas><canvas id="game"></canvas></div></div>
+  <button id="pauseBtn" aria-label="一時停止">II</button>
+</div>
+
+<div class="overlay" id="startScreen">
+  <img class="carImg" id="titleCar" alt="">
+  <h1>えんせきよけ</h1>
+  <p>デートの待ち合わせに向かえ！<br>縁石に乗り上げたらパンク<br>早く着くほどいいタイム</p>
+  <p class="small">縁石ギリギリを攻めるか、♥ を取るとターボ！<br>👆 画面を指でなぞって、左右にハンドル</p>
+  <p class="best" id="bestText"></p>
+  <button id="startBtn">今日のコースで出発</button>
+  <p class="small">今日は、みんな同じ道。タイムで勝負！</p>
+  <button class="sub" id="freeBtn">おまかせコース（毎回ちがう道）</button>
+  <div class="chips">
+    <button class="sub" id="photoBtn">📷 相手の写真</button>
+    <button class="sub" id="photoResetBtn" hidden>写真をはずす</button>
+    <button class="sub" id="viewBtn" hidden></button>
+    <button class="sub soundBtn"></button>
+  </div>
+  <p class="small" id="photoNote" hidden></p>
+  <input type="file" id="photoFile" accept="image/*" hidden>
+</div>
+
+<div class="overlay hidden" id="cropScreen">
+  <h1>顔の位置を合わせよう</h1>
+  <p class="small">ドラッグで移動、スライダーで拡大<br>写真はこの端末の中だけに保存します</p>
+  <canvas id="cropCanvas" width="520" height="520"></canvas>
+  <input type="range" id="cropZoom" min="1" max="4" step="0.01" value="1" aria-label="拡大">
+  <button id="cropOk">この写真にする</button>
+  <button class="sub" id="cropCancel">やめる</button>
+</div>
+
+<div class="overlay hidden" id="pauseScreen">
+  <h1>信号待ち</h1>
+  <p>相手は待ってくれている…たぶん</p>
+  <button id="resumeBtn">つづける</button>
+  <div class="chips"><button class="sub soundBtn"></button></div>
+  <button class="sub" id="quitBtn">タイトルへ</button>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="avatar partnerAvatar">♥</div>
+  <p><span class="bubble" id="endLine"></span></p>
+  <h1>パァンッ！</h1>
+  <p id="endText"></p>
+  <button id="retryBtn">もう一回</button>
+  <button class="sub" id="titleBtn">タイトルへ</button>
+</div>
+
+<div class="overlay hidden" id="clearScreen">
+  <canvas id="confetti"></canvas>
+  <div class="avatar partnerAvatar">♥</div>
+  <p><span class="bubble" id="clearLine">おまたせ！</span></p>
+  <h1 class="congrats">🎉 到着！ 🎉</h1>
+  <p class="bigTime" id="clearTime"></p>
+  <p id="clearText"></p>
+  <details><summary>ラップを見る</summary><div class="laps" id="lapList"></div></details>
+  <button class="share" id="shareBtn">タイムを送る</button>
+  <p class="small shareText" id="shareText" hidden></p>
+  <button id="clearRetryBtn">もう一回走る</button>
+  <button class="sub" id="clearTitleBtn">タイトルへ</button>
+</div>
+
+<div class="overlay" id="rotate">
+  <h1>📱</h1>
+  <p>スマホを縦にして遊んでね</p>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="view3d.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+
+  // ---------- 画面の大きさ ----------
+  const W = 400;
+  let H = 640;
+  // 車の中心の高さ。指は画面の下に置くので、指に隠れないよう少し上（下から 140px か画面の 2 割）
+  const carY = () => H - Math.round(Math.max(140, H * 0.2));
+
+  // ---------- 車 ----------
+  // 当たるのはタイヤ4つだけ。[左端, 右端, 後ろ端, 前端]（車の中心から。前が +）。
+  // 車の絵は進む向きへ回すが、当たり判定は回さない（内輪差で通り抜けたはずの角に当たらないように）
+  const TIRES = [[-13, -7, 14, 24], [7, 13, 14, 24], [-13, -7, -24, -14], [7, 13, -24, -14]];
+  const CAR_HALF = 13;     // タイヤの外幅の半分（車の幅 26px）
+  const HIT_INSET = 3;     // 縁石の当たり判定は見た目より 3px 内側
+  const STEP = 4;          // 通れるかのチェックの細かさ（px）
+  const C_MIN = 8;         // 車の長さぶんで見たとき、真ん中が通れる幅の最小（px）
+  const S_ROOM = 0.6;      // 助かる場所の幅の最小（最小すき間の何倍か）
+  const SIGHT = 340;       // 道のチェックで「見えている」とみなす前の距離（px）。真上の画面の、低いスマホ（H=560）に合わせる
+  const WARN = 620;        // 標識の予告を出し始める距離（px）
+  const TURBO = 1.5;       // ターボ中の速さの倍率
+  const TURBO_RAMP = 6;    // ターボの立ち上がり（倍率/秒）。0.08 秒で 1.5 倍になる
+  const TH_MAX = 55 * Math.PI / 180;  // 車の絵がいちばん大きく向きを変えたとき
+  const MARGIN = 0.6;      // 人間の余裕。ハンドルを最高速の 6 割で切れば抜けられる道にする
+  const TURBO_MAX = 3;
+  const NEAR_PX = 10;      // タイヤと縁石のすき間がこれ以内で「ギリギリ！」
+  const HEART_TURBO = 1.2; // ハートを取ったときのターボ（秒）
+  const DRAG_GAIN = 1.2;   // 指を動かした幅の何倍、車を動かすか
+  const BOOST_FX = 0.45;   // ターボがかかった瞬間の演出の長さ（秒）
+
+  // ---------- ステージ ----------
+  const STAGES = [
+    { name: '出発', speed: 150, gap: 80, sec: 4, maxW: 340, style: 'town', pats: { stops: 1 } },
+    { name: '住宅街', speed: 175, gap: 60, sec: 5, maxW: 200, style: 'town', pats: { curve: 2, narrow: 1 } },
+    { name: '通学路', speed: 195, gap: 50, sec: 6, maxW: 220, style: 'town', pats: { curve: 1, notch: 2, narrow: 1 } },
+    { name: '商店街', speed: 215, gap: 44, sec: 6, maxW: 240, style: 'town', pats: { island: 2, notch: 1, curve: 1 } },
+    { name: '駅前', speed: 235, gap: 40, sec: 7, maxW: 300, style: 'town', pats: { roundabout: 2, island: 1, curve: 1 } },
+    { name: '国道', speed: 260, gap: 36, sec: 7, maxW: 300, style: 'road', pats: { median: 3, curve: 1, notch: 1 } },
+    { name: '教習所の思い出', speed: 270, gap: 32, sec: 8, maxW: 200, style: 'school', pats: { crank: 2, scurve: 2 } },
+    { name: '峠', speed: 290, gap: 30, sec: 8, maxW: 180, style: 'road', pats: { hairpin: 3, curve: 1, narrow: 1 } },
+    { name: '海沿い', speed: 305, gap: 28, sec: 9, maxW: 240, style: 'sea', pats: { slalom: 3, curve: 1, notch: 1 } },
+    { name: '夜景の丘', speed: 320, gap: 26, sec: 9, maxW: 260, style: 'night', pats: { slalom: 1, crank: 1, hairpin: 1, island: 1, median: 1, notch: 1 } },
+    { name: '出雲', speed: 345, gap: 24, sec: 10, maxW: 300, style: 'izumo', pats: { gates: 3, scurve: 1, slalom: 1 } },
+    { name: '月の都', speed: 365, gap: 22, sec: 10, maxW: 320, style: 'moon', pats: { scatter: 3, roundabout: 1, crank: 1 } },
+    { name: 'かささぎの橋', speed: 384, gap: 20, sec: 12, maxW: 150, style: 'milky', pats: { bridge: 3, slalom: 1, hairpin: 1, crank: 1 } },
+  ];
+  const steerOf = i => 340 + i * 10;   // 横に動く最高速（px/秒）
+  const stageStart = [];
+  let GOAL_D = 0;
+  for (const s of STAGES) { stageStart.push(GOAL_D); GOAL_D += s.sec * s.speed; }
+  function stageAt(d) {
+    let i = 0;
+    while (i + 1 < STAGES.length && d >= stageStart[i + 1]) i++;
+    return i;
+  }
+
+  // 相手からのメッセージ [ステージの出だし, ハートを取ったときのメッセージ…]
+  const LINES = [
+    ['楽しみにしてるね', '気をつけてね', '今日晴れてよかった', 'どこ行こっか'],
+    ['今日の服、決まった？', 'ゆっくりでいいよ', '迷ったら白にしな', '髪切った？'],
+    ['もう出た？', '信号多いよね', '小学生に手ふられた？', 'こっちは準備OK'],
+    ['着いたら連絡してね', 'お腹すいてきた', 'コロッケ買っとく？', 'いい匂いする〜'],
+    ['駅前にいるよ', '今どこ？', '改札の前ね', '人多いなー'],
+    ['あと何分？', '道混んでる？', 'ゆっくりでいいからね', '安全運転でね'],
+    ['免許取ったの最近だっけ', '縁石だけは気をつけて', 'クランクできた？', '教官こわかったよね'],
+    ['…まだ？', '怒ってないよ', 'ほんとに怒ってないよ', '山道こわくない？'],
+    ['夕日きれいだよ', '先にお店入ってていい？', '写真送るね', '海見たいな'],
+    ['夜景見えてきた', '怒ってないってば', '星きれい', 'ちょっと寒い'],
+    ['神様にお願いしといた', 'ご縁がありますように', 'おみくじ大吉だった', '二礼二拍手一礼ね'],
+    ['月が綺麗ですね', '帰っちゃうよ？', 'うさぎいた', 'かぐや姫の気持ちわかる'],
+    ['一年待ったんだけど', 'もうすぐだね', '橋見えてる？', 'ずっと待ってる'],
+  ];
+  const OVER_LINES = ['え、来ないの？', 'ロードサービス呼ぶ？', 'スペアタイヤある？', 'ぐぬぬ…'];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+
+  // ステージごとの色
+  const STYLES = {
+    town:   { out: '#b8c4a6', road: '#5d6169', paint: 'rgba(255,255,255,.75)', speck: 'rgba(255,255,255,.10)', curb: '#dcdcd4', curbDark: '#8e8e86', stripe: null, deco: 'house' },
+    road:   { out: '#83ad66', road: '#4a4e57', paint: 'rgba(255,255,255,.75)', speck: 'rgba(255,255,255,.09)', curb: '#f4f4f0', curbDark: '#8f8f88', stripe: '#d8433a', deco: 'tree' },
+    school: { out: '#9cc77c', road: '#686c74', paint: 'rgba(255,255,255,.75)', speck: 'rgba(255,255,255,.10)', curb: '#f4f4f0', curbDark: '#8f8f88', stripe: '#e8b923', deco: 'tree' },
+    sea:    { out: '#e8d49e', road: '#57545e', paint: 'rgba(255,255,255,.7)', speck: 'rgba(255,255,255,.09)', curb: '#f6f6f2', curbDark: '#a49c88', stripe: null, deco: 'sea' },
+    night:  { out: '#1f2a40', road: '#30343f', paint: 'rgba(255,255,255,.6)', speck: 'rgba(255,255,255,.07)', curb: '#cfd5e2', curbDark: '#6c7488', stripe: null, deco: 'lights' },
+    izumo:  { out: '#2e5233', road: '#d9d2bd', paint: 'rgba(110,80,45,.6)', speck: 'rgba(120,100,70,.25)', curb: '#d2452f', curbDark: '#7e2215', stripe: '#f6efe0', deco: 'cedar' },
+    moon:   { out: '#11163a', road: '#8c909c', paint: 'rgba(255,255,255,.8)', speck: 'rgba(255,255,255,.18)', curb: '#eef2fa', curbDark: '#9aa3bb', stripe: null, deco: 'stars', glow: true },
+    milky:  { out: '#0b0c26', road: '#2a2d66', paint: 'rgba(255,255,255,.65)', speck: 'rgba(255,255,255,.55)', curb: '#f4f1ff', curbDark: '#3b3b4b', stripe: '#22222e', deco: 'stars', glow: true },
+    plaza:  { out: '#d9cdb2', road: '#eadfc6', speck: 'rgba(150,120,80,.15)', curb: '#cfc2a3', curbDark: '#9a8b6a', stripe: null, deco: 'flower' },
+  };
+
+  // 版ごとの設定（体験版・製品版はビルド時に GAME_CONFIG を差し込む）
+  //   partner: 最初から入れておく相手の写真 / shareUrl: タイムを送るときに付けるリンク
+  //   shareSheet: スマホの共有画面を使うか（使えない場所ではコピーだけにする）
+  const CFG = Object.assign({ variant: 'main', partner: null, shareUrl: '', shareSheet: true }, window.GAME_CONFIG || {});
+  const storeKey = name => 'enseki-yoke-' + name + (CFG.variant === 'main' ? '' : '-' + CFG.variant);
+  function load(name) {
+    try { return localStorage.getItem(storeKey(name)); } catch (_) { return null; }
+  }
+  function store(name, value) {
+    try {
+      if (value === null) localStorage.removeItem(storeKey(name));
+      else localStorage.setItem(storeKey(name), value);
+    } catch (_) {}
+  }
+
+  // 相手の写真。メッセージのアイコンと、待ち合わせ場所にいる人の顔に使う
+  const partnerImg = new Image();
+  let partnerReady = false;
+  partnerImg.onload = () => { partnerReady = true; };
+  function setPartner(src) {
+    partnerReady = false;
+    if (src) partnerImg.src = src;
+    document.querySelectorAll('.partnerAvatar').forEach(el => {
+      el.textContent = src ? '' : '♥';
+      el.style.backgroundImage = src ? `url("${src}")` : '';
+    });
+  }
+  setPartner(load('partner') || CFG.partner);
+
+  // ---------- 区間（○○ px の範囲）の計算 ----------
+  // 区間の一覧は [[左, 右], ...] を左から順に並べたもの
+  function subtract(iv, a, b) {
+    if (b <= a) return iv;
+    const out = [];
+    for (const [x, y] of iv) {
+      if (b <= x || a >= y) { out.push([x, y]); continue; }
+      if (a > x) out.push([x, a]);
+      if (b < y) out.push([b, y]);
+    }
+    return out;
+  }
+  function intersect(A, B) {
+    const out = [];
+    let i = 0, j = 0;
+    while (i < A.length && j < B.length) {
+      const a = Math.max(A[i][0], B[j][0]), b = Math.min(A[i][1], B[j][1]);
+      if (a <= b) out.push([a, b]);
+      if (A[i][1] < B[j][1]) i++; else j++;
+    }
+    return out;
+  }
+  function expand(A, s) {
+    const out = [];
+    for (const [a, b] of A) {
+      const x = a - s, y = b + s;
+      if (out.length && x <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], y);
+      else out.push([x, y]);
+    }
+    return out;
+  }
+  const covers = (A, B, tol = 0.5) => B.every(([a, b]) => A.some(([x, y]) => x <= a + tol && y >= b - tol));
+
+  // ---------- 道 ----------
+  // pts：左右の縁石の位置 { d（スタートからの距離）, l, r }。d の小さい順。
+  // islands：道の中の縁石（四角 rect か 丸 circle）。見た目の大きさで持ち、当たり判定は HIT_INSET だけ小さくする。
+  // hearts：相手からのメッセージ通知。取るとターボ
+  let pts, islands, signs, tags, hearts, nextHeartD, genD, genL, genR, goalBuilt, worldId = 0;
+  const LMIN = 16, RMAX = W - 16;
+  const PLAZA_L = 30, PLAZA_R = W - 30;
+
+  // コース作りの乱数。「今日のコース」は日付から決めるので、同じ日ならどの端末でも同じ道になる。
+  // 煙や紙吹雪などの演出には使わない（使うと道が変わってしまう）
+  let rand = Math.random;
+  function seeded(text) {
+    let h = 2166136261;
+    for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return () => {
+      h = (h + 0x6D2B79F5) | 0;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function resetWorld() {
+    worldId++;
+    rand = course === 'today' ? seeded('enseki-yoke ' + courseDay) : Math.random;
+    pts = [{ d: -3000, l: PLAZA_L, r: PLAZA_R }, { d: 220, l: PLAZA_L, r: PLAZA_R }];
+    islands = [];
+    signs = [];
+    tags = [];
+    hearts = [];
+    nextHeartD = 450;
+    genD = 220;
+    genL = PLAZA_L;
+    genR = PLAZA_R;
+    goalBuilt = false;
+  }
+
+  function edgeAt(d) {
+    if (d <= pts[0].d) return pts[0];
+    let lo = 0, hi = pts.length - 1;
+    if (d >= pts[hi].d) return pts[hi];
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (pts[m].d <= d) lo = m; else hi = m;
+    }
+    const a = pts[lo], b = pts[hi], t = (d - a.d) / (b.d - a.d || 1);
+    return { l: a.l + (b.l - a.l) * t, r: a.r + (b.r - a.r) * t };
+  }
+
+  // その距離で縁石のない x の範囲（当たり判定の大きさ）
+  function freeAt(d) {
+    const e = edgeAt(d);
+    let iv = [[e.l, e.r]];
+    for (const o of islands) {
+      if (o.kind === 'rect') {
+        if (d <= o.d0 + HIT_INSET || d >= o.d1 - HIT_INSET) continue;
+        iv = subtract(iv, o.x0 + HIT_INSET, o.x1 - HIT_INSET);
+      } else {
+        const rr = o.rad - HIT_INSET, dy = d - o.cd;
+        if (Math.abs(dy) >= rr) continue;
+        const h = Math.sqrt(rr * rr - dy * dy);
+        iv = subtract(iv, o.cx - h, o.cx + h);
+      }
+    }
+    return iv;
+  }
+
+  // 車の中心がいられる範囲。最小すき間より狭いところは「通れない」扱い
+  function centersAt(d, gap) {
+    const out = [];
+    for (const [a, b] of freeAt(d)) if (b - a - 2 * CAR_HALF >= gap) out.push([a + CAR_HALF, b - CAR_HALF]);
+    return out;
+  }
+
+  // 通れるかのチェック。区間の終わりから逆にたどって「ここにいれば助かる範囲」を出し、
+  // 区間の入口ではどこにいても助かる（＝必ずよけ道がある）ことを確かめる。
+  // 前に進む速さはターボ中、横の速さは最高速の MARGIN 倍で計算する。
+  function checkChunk(d0, d1, P) {
+    const n = Math.round((d1 - d0) / STEP);
+    const F = [];
+    for (let k = 0; k <= n + 12; k++) F.push(centersAt(d0 + (k - 6) * STEP, P.gap));
+    const C = [];
+    for (let i = 0; i <= n; i++) {
+      let s = F[i];
+      for (let k = i + 1; k <= i + 12 && s.length; k++) s = intersect(s, F[k]);
+      // 車の長さぶんで見て、真ん中が通れる幅が C_MIN より狭いところは通れない扱い
+      // （ななめにずれた縁石の間を、ぴったり 1 点だけ通れるような道を出さない）
+      C.push(s.filter(([a, b]) => b - a >= C_MIN));
+    }
+    const reach = P.slope * STEP;
+    // 助かる場所の幅がこれより細いところは、数えない（指で狙うのは無理なので、抜け道とは呼ばない）
+    const roomy = iv => iv.filter(([a, b]) => b - a >= P.gap * S_ROOM);
+    const S = [];
+    S[n] = C[n];
+    if (!S[n].length) return false;
+    for (let i = n - 1; i >= 0; i--) {
+      S[i] = roomy(intersect(C[i], expand(S[i + 1], reach)));
+      if (!S[i].length) return false;
+    }
+    if (!(C[0].length > 0 && covers(S[0], C[0]))) return false;
+    // 画面で見える範囲（SIGHT）だけを見て「助かる」と思った場所が、本当に助かること。
+    // 画面の外の縁石しだいで、見えないうちに左右を選んでおかないと詰む道は出さない
+    const span = Math.round(SIGHT / STEP);
+    for (let i = 0; i + span < n; i += 10) {
+      let L = C[i + span];
+      for (let k = i + span - 1; k >= i && L.length; k--) L = roomy(intersect(C[k], expand(L, reach)));
+      if (!covers(S[i], L, 6)) return false;
+    }
+    return true;
+  }
+
+  // ---------- 道のパターン ----------
+  const rnd = (a, b) => a + rand() * (b - a);                  // コース作り用
+  const fxRnd = (a, b) => a + Math.random() * (b - a);         // 演出用
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const centerOf = c => (c.l + c.r) / 2;
+  const sign = () => (rand() < 0.5 ? -1 : 1);
+  const wRange = (P, lo, hi) => rnd(P.minW + lo, Math.max(P.minW + lo, Math.min(P.maxW, P.minW + hi)));
+  // 横に lat px 寄るのに要る前への距離。車の長さぶん（48px）を足す
+  const runFor = (P, lat, k = 0.75) => Math.max(0, lat) / (k * P.slope) + 48;
+
+  function builder(d0, l, r, P) {
+    const c = { d0, d: d0, l, r, pts: [], islands: [], signs: [], tags: [] };
+    // len 進む間に、左右の縁石を l2, r2 へ動かす
+    c.go = (len, l2 = c.l, r2 = c.r, ease = 'smooth') => {
+      const same = l2 === c.l && r2 === c.r;
+      const n = same ? 1 : Math.max(1, Math.ceil(len / 8));
+      const l1 = c.l, r1 = c.r, start = c.d;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        const e = ease === 'linear' ? t : t * t * (3 - 2 * t);
+        c.pts.push({ d: start + len * t, l: l1 + (l2 - l1) * e, r: r1 + (r2 - r1) * e });
+      }
+      c.d = start + len;
+      c.l = l2;
+      c.r = r2;
+      return c;
+    };
+    // 道の真ん中と幅で指定する。縁石が動く傾きが上限（k 倍）を超えないように長さをのばす。
+    // なめらかな曲がり方（smooth）は、いちばん急なところが平均の 1.5 倍になる
+    c.shape = (len, center, w, ease = 'smooth', k = 0.75) => {
+      w = Math.min(w, RMAX - LMIN);
+      const cc = clamp(center, LMIN + w / 2, RMAX - w / 2);
+      const l2 = cc - w / 2, r2 = cc + w / 2;
+      const move = Math.max(Math.abs(l2 - c.l), Math.abs(r2 - c.r)) * (ease === 'linear' ? 1 : 1.5);
+      return c.go(Math.max(len, move / (k * P.slope)), l2, r2, ease);
+    };
+    c.rect = (x0, x1, d0, d1, look) => c.islands.push({ kind: 'rect', x0, x1, d0, d1, look });
+    return c;
+  }
+
+  // 横一列の縁石ブロックを何列か並べる。各列に抜け道を 1〜2 か所あけ、
+  // 前の列のどの抜け道からも（最初の列は道のどこからでも）次の抜け道へ間に合う位置に置く
+  function blockRows(c, P, look, blockW, blockH, rows, gapMin, gapMax) {
+    let from = [[c.l + CAR_HALF, c.r - CAR_HALF]];   // 車の中心がいるかもしれない範囲
+    for (let k = 0; k < rows; k++) {
+      const dist = k === 0 ? runFor(P, (c.r - c.l - 2 * CAR_HALF) / 4 + 10) : rnd(gapMin, gapMax);
+      c.go(dist);
+      const reach = Math.max(0, dist - 48) * 0.75 * P.slope;
+      const l = c.l, r = c.r;
+      let opens = null;
+      for (let t = 0; t < 40 && !opens; t++) {
+        const want = rand() < 0.5 ? 1 : 2;
+        const cand = [];
+        for (let u = 0; u < 20 && cand.length < want; u++) {
+          const ow = 2 * CAR_HALF + P.gap + rnd(8, 30);
+          const x0 = rnd(l, r - ow);
+          if (cand.every(o => x0 + ow < o[0] - 50 || x0 > o[1] + 50)) cand.push([x0, x0 + ow]);
+        }
+        cand.sort((a, b) => a[0] - b[0]);
+        const to = cand.map(([a, b]) => [a + CAR_HALF, b - CAR_HALF]);
+        if (covers(expand(to, reach), from)) opens = cand;
+      }
+      if (!opens) {
+        // 間に合う置き方が見つからなければ、今いるかもしれない範囲の真ん中にあける
+        const ow = 2 * CAR_HALF + P.gap + 20;
+        opens = from.slice(0, 2).map(([a, b]) => {
+          const x0 = clamp((a + b) / 2 - ow / 2, l, r - ow);
+          return [x0, x0 + ow];
+        });
+      }
+      let segs = [[l - 10, r + 10]];
+      for (const o of opens) segs = subtract(segs, o[0], o[1]);
+      for (const [a, b] of segs) {
+        const n = Math.max(1, Math.round((b - a) / (blockW + 8)));
+        const bw = (b - a - (n - 1) * 8) / n;
+        for (let i = 0; i < n; i++) {
+          const x0 = a + i * (bw + 8);
+          c.rect(x0, x0 + bw, c.d, c.d + blockH, look);
+        }
+      }
+      from = opens.map(([a, b]) => [a + CAR_HALF, b - CAR_HALF]);
+      c.go(blockH);
+    }
+  }
+
+  const PATTERNS = {
+    // 駐車場の車止め
+    stops(c, P) {
+      c.shape(120, W / 2, P.maxW);
+      blockRows(c, P, 'stop', 44, 16, 2 + (rand() * 2 | 0), 150, 220);
+      c.go(60);
+    },
+    // 参道の灯籠
+    gates(c, P) {
+      c.shape(140, W / 2 + rnd(-30, 30), P.maxW);
+      blockRows(c, P, 'lantern', 22, 22, 2 + (rand() * 2 | 0), 160, 240);
+      c.go(60);
+    },
+    // 道全体がうねる
+    curve(c, P) {
+      for (let k = 0; k < 2; k++) c.shape(rnd(160, 300), centerOf(c) + rnd(30, 120) * sign(), wRange(P, 20, 130));
+    },
+    // 道がじわっと細くなる
+    narrow(c, P) {
+      const cc = centerOf(c) + rnd(-30, 30);
+      c.shape(160, cc, P.minW + rnd(2, 12));
+      c.go(rnd(100, 240));
+      c.shape(160, cc + rnd(-40, 40), wRange(P, 40, 120));
+    },
+    // 歩道の切れ目（片側の縁石が張り出す）
+    notch(c, P) {
+      c.shape(120, centerOf(c), wRange(P, 50, 140));
+      const n = 2 + (rand() * 3 | 0);
+      let side = sign();
+      for (let k = 0; k < n; k++) {
+        const room = c.r - c.l - P.minW - 4;
+        if (room < 12) break;
+        const depth = rnd(12, room);
+        const len = rnd(30, 70);
+        c.go(runFor(P, depth + 3) - 24);
+        if (side < 0) c.rect(c.l - 14, c.l + depth, c.d, c.d + len, 'notch');
+        else c.rect(c.r - depth, c.r + 14, c.d, c.d + len, 'notch');
+        c.go(len);
+        if (rand() < 0.5) side = -side;
+      }
+      c.go(60);
+    },
+    // 道の真ん中の島
+    island(c, P) {
+      const iw = rnd(24, 70);
+      const w = iw + 2 * (2 * CAR_HALF + P.gap) + rnd(16, 50);
+      c.shape(150, centerOf(c) + rnd(-40, 40), Math.max(w, P.minW));
+      const x0 = c.l + (c.r - c.l - iw) * rnd(0.35, 0.65);
+      const len = rnd(80, 200);
+      c.go(runFor(P, iw / 2 + CAR_HALF));
+      c.rect(x0, x0 + iw, c.d, c.d + len, 'island');
+      c.go(len + 30);
+      c.shape(150, centerOf(c) + rnd(-30, 30), wRange(P, 30, 110));
+    },
+    // ロータリー
+    roundabout(c, P) {
+      const lane = 2 * CAR_HALF + P.gap + rnd(10, 26);
+      let rad = rnd(30, 52);
+      c.shape(170, W / 2 + rnd(-20, 20), Math.min(2 * rad + 2 * lane, P.maxW));
+      rad = Math.min(rad, (c.r - c.l) / 2 - (2 * CAR_HALF + P.gap + 8));
+      const sg = { d: c.d, kind: 'round' };
+      c.signs.push(sg);
+      c.go(Math.max(60, runFor(P, rad + CAR_HALF) - rad));
+      sg.until = c.d;
+      if (rad > 14) {
+        c.islands.push({ kind: 'circle', cx: centerOf(c), cd: c.d + rad, rad, look: 'round' });
+        c.go(2 * rad + 30);
+      }
+      c.shape(170, centerOf(c) + rnd(-30, 30), wRange(P, 30, 110));
+    },
+    // 中央分離帯。片側が先で通行止めのことがある（標識で予告）
+    median(c, P) {
+      const mw = 14;
+      const lane1 = 2 * CAR_HALF + P.gap + rnd(8, 30), lane2 = 2 * CAR_HALF + P.gap + rnd(8, 30);
+      c.shape(160, W / 2 + rnd(-20, 20), lane1 + lane2 + mw);
+      const closed = rand() < 0.6 ? sign() : 0;
+      if (closed) {
+        // 標識から分離帯の入口まで 1 秒以上。反対側へ移る距離も足りるようにする
+        const sg = { d: c.d + 10, kind: 'closed', side: closed };
+        c.signs.push(sg);
+        c.go(Math.max(P.vT * 1.0 + 30, runFor(P, c.r - c.l - 2 * CAR_HALF)));
+        sg.until = c.d;
+      } else {
+        c.go(runFor(P, mw / 2 + CAR_HALF));
+      }
+      const x0 = c.l + (c.r - c.l - mw) * lane1 / (lane1 + lane2);
+      const len = rnd(300, 460);
+      c.rect(x0, x0 + mw, c.d, c.d + len, 'median');
+      if (closed) {
+        const bd = c.d + len * rnd(0.45, 0.7);
+        if (closed < 0) c.rect(c.l - 14, x0 + 2, bd, bd + 22, 'barrier');
+        else c.rect(x0 + mw - 2, c.r + 14, bd, bd + 22, 'barrier');
+      }
+      c.go(len + 30);
+      c.shape(160, centerOf(c) + rnd(-30, 30), wRange(P, 30, 110));
+    },
+    // クランク（直角に曲がる細い道）
+    crank(c, P) {
+      const w = P.minW + rnd(10, 20);
+      c.shape(140, centerOf(c), w);
+      const sg = { d: c.d, kind: 'crank' };
+      c.signs.push(sg);
+      c.go(P.vT * 0.9);
+      sg.until = c.d;
+      const dir = sign();
+      for (let k = 0; k < 2; k++) {
+        c.shape(30, centerOf(c) + rnd(70, 130) * (k === 0 ? dir : -dir), w, 'linear', 0.7);
+        c.go(rnd(50, 90));
+      }
+      c.tags.push({ d: c.d, kind: 'crank' });
+      c.shape(140, centerOf(c), wRange(P, 30, 100));
+    },
+    // S字
+    scurve(c, P) {
+      const w = P.minW + rnd(12, 26);
+      c.shape(140, centerOf(c), w);
+      const dir = sign();
+      for (let k = 0; k < 2; k++) c.shape(0, centerOf(c) + rnd(80, 150) * (k === 0 ? dir : -dir), w);
+      c.tags.push({ d: c.d, kind: 'scurve' });
+      c.shape(140, centerOf(c), wRange(P, 30, 100));
+    },
+    // ヘアピン（大きく振られるカーブ）
+    hairpin(c, P) {
+      const w = wRange(P, 16, 50);
+      c.shape(120, centerOf(c), w);
+      c.shape(0, centerOf(c) + (centerOf(c) < W / 2 ? 1 : -1) * rnd(140, 220), w);
+      c.go(rnd(40, 100));
+    },
+    // 互い違いの縁石をスラロームで抜ける
+    slalom(c, P) {
+      const w = Math.max(P.minW + 40, Math.min(P.maxW, 230));
+      c.shape(150, W / 2 + rnd(-30, 30), w);
+      const n = 4 + (rand() * 3 | 0);
+      let side = sign();
+      const pass = 2 * CAR_HALF + P.gap + rnd(6, 16);
+      const depth = c.r - c.l - pass;
+      // 片側の抜け道から反対側の抜け道へ移る距離
+      const spacing = runFor(P, c.r - c.l - 2 * pass + 2 * CAR_HALF);
+      c.go(runFor(P, depth));
+      for (let k = 0; k < n; k++) {
+        if (side < 0) c.rect(c.l - 14, c.l + depth, c.d, c.d + 18, 'slalom');
+        else c.rect(c.r - depth, c.r + 14, c.d, c.d + 18, 'slalom');
+        c.go(18 + (k < n - 1 ? spacing : 0));
+        side = -side;
+      }
+      c.tags.push({ d: c.d, kind: 'slalom' });
+      c.go(40);
+    },
+    // 月面に浮かぶ縁石
+    scatter(c, P) {
+      c.shape(150, W / 2, Math.min(P.maxW, 320));
+      c.go(runFor(P, 60));
+      const len = rnd(380, 520);
+      const n = 4 + (rand() * 4 | 0);
+      const placed = [];
+      // 前後に近い（100px 以内）2 つの縁石の間は、車が余裕で通れる幅か、すき間なしにする。
+      // 100px は、車の長さ（48px）と、ターボ中に横へ動き出すまでに進む距離（0.08 秒で 44px）から決めた。
+      // ななめにずれた縁石の間を細かく縫うような、中途半端なすき間は作らない
+      const pass = 2 * CAR_HALF + P.gap + 10;
+      for (let t = 0; t < 80 && placed.length < n; t++) {
+        const bw = rnd(24, 64), bh = rnd(16, 40);
+        const b = { x0: rnd(c.l - 10, c.r - bw + 10), d0: c.d + rnd(0, len - bh) };
+        b.x1 = b.x0 + bw;
+        b.d1 = b.d0 + bh;
+        const ok = placed.every(o => {
+          if (Math.max(o.d0, b.d0) - Math.min(o.d1, b.d1) >= 100) return true;
+          const g = Math.max(o.x0, b.x0) - Math.min(o.x1, b.x1);
+          return g <= 0 || g >= pass;
+        });
+        if (ok) placed.push(b);
+      }
+      for (const b of placed) c.rect(b.x0, b.x1, b.d0, b.d1, 'moon');
+      c.go(len);
+    },
+    // 天の川にかかる細い橋
+    bridge(c, P) {
+      for (let k = 0; k < 2; k++) c.shape(rnd(160, 300), centerOf(c) + rnd(20, 90) * sign(), P.minW + rnd(4, 26));
+    },
+  };
+
+  function pickWeighted(table) {
+    const keys = Object.keys(table);
+    let total = 0;
+    for (const k of keys) total += table[k];
+    let x = rand() * total;
+    for (const k of keys) { x -= table[k]; if (x < 0) return k; }
+    return keys[0];
+  }
+
+  function paramsAt(d) {
+    const si = stageAt(d), s = STAGES[si];
+    const vMax = Math.max(s.speed, STAGES[stageAt(d + 1500)].speed);
+    const steer = steerOf(si), vT = vMax * TURBO;
+    // slope：ターボ中に、横へ寄れる傾き（横/前）
+    return { gap: s.gap, minW: 2 * CAR_HALF + s.gap, maxW: s.maxW, steer, vT, slope: MARGIN * steer / vT };
+  }
+
+  function commit(c) {
+    pts.push(...c.pts);
+    islands.push(...c.islands);
+    signs.push(...c.signs);
+    tags.push(...c.tags);
+    genD = c.d;
+    genL = c.l;
+    genR = c.r;
+    placeHearts(c.d0, c.d);
+  }
+
+  // ハートは 1.6〜2.6 秒に 1 個。車が入れる場所のどこか（縁石ぎわのこともある）に置く
+  function placeHearts(d0, d1) {
+    while (nextHeartD < d1) {
+      const d = nextHeartD;
+      nextHeartD += STAGES[stageAt(d)].speed * rnd(1.6, 2.6);
+      if (d < d0 || d > GOAL_D - 300) continue;
+      const iv = centersAt(d, STAGES[stageAt(d)].gap * 0.5);
+      if (!iv.length) continue;
+      const [a, b] = iv[Math.floor(rand() * iv.length)];
+      hearts.push({ x: rnd(a, b), d });
+    }
+  }
+
+  function genChunk() {
+    if (genD >= GOAL_D - 700) return buildGoal();
+    const P = paramsAt(genD);
+    const table = STAGES[stageAt(genD)].pats;
+    for (let tries = 0; tries < 10; tries++) {
+      const c = builder(genD, genL, genR, P);
+      c.go(40);
+      PATTERNS[pickWeighted(table)](c, P);
+      c.go(40);
+      if (c.d > GOAL_D - 300) continue;
+      // 仮に置いてみて、通れなければ取り消して作り直す
+      pts.push(...c.pts);
+      islands.push(...c.islands);
+      if (checkChunk(c.d0, c.d, P)) {
+        pts.length -= c.pts.length;
+        islands.length -= c.islands.length;
+        commit(c);
+        return;
+      }
+      pts.length -= c.pts.length;
+      islands.length -= c.islands.length;
+    }
+    // 作れなかったら、まっすぐな道でつなぐ
+    commit(builder(genD, genL, genR, P).go(120));
+  }
+
+  // 待ち合わせ場所（広場）
+  function buildGoal() {
+    const c = builder(genD, genL, genR, paramsAt(genD));
+    c.go(Math.max(40, GOAL_D - 260 - genD));
+    c.go(220, PLAZA_L, PLAZA_R);
+    c.go(2000);
+    commit(c);
+    goalBuilt = true;
+  }
+
+  function genAhead() {
+    // 立体の画面では遠くまで見えるので、その分まで作っておく
+    while (!goalBuilt && genD < pd + 2700) genChunk();
+  }
+
+  function prune() {
+    const cut = pd - 400;
+    let k = 0;
+    while (k + 2 < pts.length && pts[k + 1].d < cut) k++;
+    if (k) pts.splice(0, k);
+    islands = islands.filter(o => (o.kind === 'rect' ? o.d1 : o.cd + o.rad) > cut);
+    signs = signs.filter(s => s.until > cut);
+    tags = tags.filter(t => !t.done);
+    hearts = hearts.filter(h => !h.got && h.d > cut);
+  }
+
+  // ---------- 画面サイズ（縦長スマホは画面いっぱいに） ----------
+  const canvas = $('game');
+  const ctx = canvas.getContext('2d');
+  const field = $('field');
+  let scale = 1;
+  let view3d = null, solid = false;   // 立体の画面と、今それを使っているか
+  function resize() {
+    const r = field.getBoundingClientRect();
+    scale = Math.min(r.width / W, r.height / 560);
+    H = Math.round(Math.min(1000, Math.max(560, r.height / scale)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.style.width = (W * scale) + 'px';
+    canvas.style.height = (H * scale) + 'px';
+    canvas.width = Math.round(W * scale * dpr);
+    canvas.height = Math.round(H * scale * dpr);
+    if (view3d) view3d.resize(W * scale, H * scale);
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+  // iOS のピンチズーム・ダブルタップズームを防ぐ
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- 音と振動 ----------
+  let audio = null;
+  let muted = load('mute') === '1';
+  function showSound() {
+    document.querySelectorAll('.soundBtn').forEach(b => { b.textContent = muted ? '🔇 音なし' : '🔊 音あり'; });
+  }
+  document.querySelectorAll('.soundBtn').forEach(b => b.addEventListener('click', () => {
+    muted = !muted;
+    store('mute', muted ? '1' : null);
+    showSound();
+    unlockAudio();
+    if (!muted) sfx.notify();
+  }));
+  showSound();
+  function beep(freq, dur, type = 'square', vol = 0.06, slide = 0) {
+    if (!audio || muted) return;
+    const t = audio.currentTime;
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + dur);
+  }
+  function noise(dur, vol) {
+    if (!audio || muted) return;
+    const n = Math.floor(audio.sampleRate * dur);
+    const buf = audio.createBuffer(1, n, audio.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    const src = audio.createBufferSource();
+    const g = audio.createGain();
+    g.gain.value = vol;
+    src.buffer = buf;
+    src.connect(g).connect(audio.destination);
+    src.start();
+  }
+  function vibrate(p) {
+    try { if (navigator.vibrate) navigator.vibrate(p); } catch (_) {}
+  }
+  const sfx = {
+    ready: () => beep(523, 0.12, 'square', 0.05),
+    go: () => { beep(1047, 0.3, 'square', 0.06); vibrate(30); },
+    turbo: () => { beep(330, 0.35, 'sawtooth', 0.045, 900); vibrate([15, 20, 15]); },
+    warn: () => { beep(988, 0.08, 'square', 0.04); setTimeout(() => beep(988, 0.08, 'square', 0.04), 120); },
+    notify: () => { beep(1568, 0.08, 'sine', 0.07); setTimeout(() => beep(2093, 0.16, 'sine', 0.07), 90); },
+    stage: () => { beep(784, 0.14, 'triangle', 0.07); setTimeout(() => beep(1047, 0.22, 'triangle', 0.07), 140); },
+    pop: () => { noise(0.25, 0.5); beep(700, 0.6, 'sawtooth', 0.04, -620); vibrate([150, 60, 250]); },
+    goal: () => { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.22, 'square', 0.06), i * 140)); vibrate([60, 40, 60, 40, 200]); },
+  };
+  function unlockAudio() {
+    if (!audio) {
+      try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { audio = null; }
+    }
+    if (audio && audio.state === 'suspended') audio.resume();
+  }
+
+  // ---------- 入力 ----------
+  // 画面を指でなぞると、指を動かした分だけ車が動く。パソコンでは ←→ キー。
+  // 指の位置そのものへ寄せると、指を置いた瞬間に車が横へ飛んで縁石に当たるので、動かした幅だけを使う。
+  // 指（ポインター）ごとに入力を管理し、最後に触れた指・キーを優先する。
+  const touches = new Map();
+  let inputOrder = 0;
+  const keys = { left: 0, right: 0 };
+
+  const keySide = k => (k === 'ArrowLeft' || k === 'a' || k === 'A') ? 'left'
+    : (k === 'ArrowRight' || k === 'd' || k === 'D') ? 'right' : null;
+  window.addEventListener('keydown', e => {
+    const side = keySide(e.key);
+    if (side && !keys[side]) keys[side] = ++inputOrder;
+    if (e.key === 'Escape' || e.key === 'p') togglePause();
+    // 画面が出ているときは Enter・スペースで大きいボタンを押したことにする
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && document.activeElement === document.body) {
+      const shown = [startScreen, pauseScreen, endScreen, clearScreen].find(o => !o.classList.contains('hidden'));
+      if (shown) { e.preventDefault(); shown.querySelector('button:not(.sub):not(.share)').click(); }
+    }
+  });
+  window.addEventListener('keyup', e => {
+    const side = keySide(e.key);
+    if (side) keys[side] = 0;
+  });
+
+  function toGameX(clientX) {
+    const r = canvas.getBoundingClientRect();
+    return (clientX - r.left) / scale;
+  }
+  function capture(el, id) {
+    try { el.setPointerCapture(id); } catch (_) {}
+  }
+
+  // 画面のどこをなぞっても効くように、ゲーム画面の外側（左右の余白）も含めて受ける
+  field.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    touches.set(e.pointerId, { kind: 'drag', x: car.x, px: toGameX(e.clientX), order: ++inputOrder });
+    capture(field, e.pointerId);
+  });
+  field.addEventListener('pointermove', e => {
+    const t = touches.get(e.pointerId);
+    if (!t || t.kind !== 'drag') return;
+    const px = toGameX(e.clientX);
+    t.x = clamp(t.x + (px - t.px) * DRAG_GAIN, 8, W - 8);
+    t.px = px;
+  });
+
+  // 残っている指は、今の車の位置から動かし直す（前の目標へ急に戻らないように）
+  function anchorTouches() {
+    for (const t of touches.values()) if (t.kind === 'drag') t.x = car.x;
+  }
+  function endTouch(e) {
+    if (touches.delete(e.pointerId)) anchorTouches();
+  }
+  function clearInput() {
+    touches.clear();
+    keys.left = keys.right = 0;
+  }
+  // 指を離したイベントはどこで起きても必ず拾う
+  window.addEventListener('pointerup', endTouch, true);
+  window.addEventListener('pointercancel', endTouch, true);
+  // 念のため：画面から指が全部離れたら入力をリセット（押しっぱなし誤認の防止）
+  window.addEventListener('touchend', e => { if (e.touches.length === 0) clearInput(); }, true);
+  window.addEventListener('touchcancel', e => { if (e.touches.length === 0) clearInput(); }, true);
+  window.addEventListener('blur', clearInput);
+
+  function activeInput() {
+    let best = null;
+    for (const t of touches.values()) if (!best || t.order > best.order) best = t;
+    for (const side of ['left', 'right']) {
+      if (keys[side] && (!best || keys[side] > best.order)) {
+        best = { kind: 'pad', dir: side === 'left' ? -1 : 1, order: keys[side] };
+      }
+    }
+    return best;
+  }
+
+  // ---------- ベスト記録 ----------
+  // best：これまで全部の記録 / today：今日のコースの記録（日付が変わったら新しくする）
+  function loadRecord(name) {
+    let r = null;
+    try { r = JSON.parse(load(name)); } catch (_) {}
+    r = r || {};
+    return { day: r.day || '', time: r.time || null, progress: r.progress || 0, clears: r.clears || 0, laps: r.laps || [] };
+  }
+  const saveRecord = (name, r) => store(name, JSON.stringify(r));
+  function dayNow() {
+    const d = new Date();
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  }
+  const dayLabel = day => day.split('-').slice(1).join('/');
+  let best = loadRecord('best');
+  let today = loadRecord('today');
+  function checkDay() {
+    if (today.day !== dayNow()) today = { day: dayNow(), time: null, progress: 0, clears: 0, laps: [] };
+  }
+  checkDay();
+  let course = 'today', courseDay = today.day;
+  const record = () => course === 'today' ? today : best;   // 今走っているコースで比べる相手
+  function fmt(t) {
+    const cs = Math.floor(t * 100);
+    const m = Math.floor(cs / 6000), s = Math.floor(cs / 100) % 60, c = cs % 100;
+    return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`;
+  }
+  function showBest() {
+    checkDay();
+    const rows = [];
+    if (today.time) rows.push(`今日のベスト ${fmt(today.time)}`);
+    else if (today.progress > 0) rows.push(`今日の最高到達 ${Math.floor(today.progress * 100)}%`);
+    if (best.time) rows.push(`自己ベスト ${fmt(best.time)}`);
+    $('bestText').textContent = rows.join('　');
+  }
+
+  // ---------- ゲーム状態 ----------
+  const startScreen = $('startScreen');
+  const pauseScreen = $('pauseScreen');
+  const endScreen = $('endScreen');
+  const clearScreen = $('clearScreen');
+  const pauseBtn = $('pauseBtn');
+
+  let state = 'title';
+  let paused = false;
+  let car, pd, base, v, turbo, turboMul, elapsed, stageIdx, laps, lapStart;
+  let readyT, crashT, arriveT, decel, nearT, nearArmed, holeArmed, msgIdx;
+  let particles, toast, split, shake, hitMark, finalTime, warnSign, boostFx, boostSeed;
+  let played = false;
+  let resumeT = 0, guide = true;   // 再開までの残り秒数、操作の説明を出すか（最初の 1 回だけ）
+
+  function reset() {
+    resetWorld();
+    car = { x: W / 2, vx: 0, th: 0, spin: 0, spinV: 0, flat: -1 };
+    pd = 0;
+    base = STAGES[0].speed;
+    v = 0;
+    turbo = 0;
+    turboMul = 1;
+    elapsed = 0;
+    stageIdx = -1;
+    laps = [];
+    lapStart = 0;
+    readyT = 0;
+    crashT = 0;
+    arriveT = 0;
+    decel = 0;
+    nearT = 0;
+    nearArmed = true;
+    holeArmed = true;
+    msgIdx = 1;
+    particles = [];
+    boostFx = 0;
+    boostSeed = 0;
+    toast = null;
+    split = null;
+    shake = 0;
+    hitMark = null;
+    finalTime = 0;
+    warnSign = null;
+    genAhead();
+  }
+
+  function start(kind = course) {
+    unlockAudio();
+    checkDay();
+    course = kind;
+    courseDay = today.day;
+    reset();
+    state = 'ready';
+    guide = !played;
+    played = true;
+    readyT = guide ? 2.0 : 0.9;   // 2 回目からはすぐ走り出す
+    resumeT = 0;
+    paused = false;
+    clearInput();
+    startScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    hideClearScreen();
+    pauseBtn.classList.add('show');
+    sfx.ready();
+  }
+
+  function toTitle() {
+    reset();
+    state = 'title';
+    paused = false;
+    showBest();
+    pauseScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
+    hideClearScreen();
+    startScreen.classList.remove('hidden');
+    pauseBtn.classList.remove('show');
+  }
+
+  function setPaused(p) {
+    if (state !== 'play' && state !== 'ready') return;
+    paused = p;
+    pauseScreen.classList.toggle('hidden', !p);
+    if (!p) {
+      unlockAudio();
+      clearInput();
+      // 指を置き直す時間をとってから走り出す
+      if (state === 'play') { resumeT = 1.2; sfx.ready(); }
+    }
+  }
+  function togglePause() { setPaused(!paused); }
+
+  $('startBtn').addEventListener('click', () => start('today'));
+  $('freeBtn').addEventListener('click', () => start('free'));
+  $('retryBtn').addEventListener('click', () => start());
+  $('clearRetryBtn').addEventListener('click', () => start());
+  $('titleBtn').addEventListener('click', toTitle);
+  $('quitBtn').addEventListener('click', toTitle);
+  $('clearTitleBtn').addEventListener('click', toTitle);
+  $('resumeBtn').addEventListener('click', () => setPaused(false));
+  pauseBtn.addEventListener('click', () => setPaused(true));
+  // アプリを切り替えたら自動で一時停止
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+
+  function showToast(text) { toast = { text, life: 3, max: 3 }; }
+  // ターボ。文字は出さず、光の輪と集中線で「速くなった」を見せる
+  function addTurbo(sec) {
+    turbo = Math.min(TURBO_MAX, turbo + sec);
+    boostFx = BOOST_FX;
+    boostSeed = Math.random() * 1000;
+    sfx.turbo();
+  }
+
+  function enterStage(i) {
+    if (stageIdx >= 0) {
+      laps[stageIdx] = elapsed - lapStart;
+      // ここまでのタイムを、ベストの同じところと比べる
+      const bl = record().laps;
+      if (record().time && bl.length === STAGES.length) {
+        split = { diff: elapsed - bl.slice(0, i).reduce((a, b) => a + b, 0), life: 2.4 };
+      }
+    }
+    lapStart = elapsed;
+    stageIdx = i;
+    msgIdx = 1;
+    showToast(LINES[i][0]);
+    if (i > 0) sfx.stage();
+  }
+
+  // タイヤ4つが縁石に乗っていないか、縁石までのすき間はどれくらいか
+  function probe() {
+    let margin = Infinity, hit = null, flat = -1;
+    TIRES.forEach(([x0, x1, a, b], ti) => {
+      const tx0 = car.x + x0, tx1 = car.x + x1;
+      for (const dd of [a, (a + b) / 2, b]) {
+        const k = freeAt(pd + dd).find(([p, q]) => tx0 >= p && tx1 <= q);
+        if (!k) {
+          if (!hit) { hit = { x: (tx0 + tx1) / 2, d: pd + dd }; flat = ti; }
+          continue;
+        }
+        margin = Math.min(margin, tx0 - k[0], k[1] - tx1);
+      }
+    });
+    const k = freeAt(pd).find(([p, q]) => car.x >= p && car.x <= q);
+    return { hit, flat, margin, width: k ? k[1] - k[0] : 0 };
+  }
+
+  function crash(info) {
+    state = 'crash';
+    crashT = 0;
+    hitMark = info.hit;
+    car.flat = info.flat;
+    car.spinV = (info.hit.x < car.x ? 1 : -1) * 9;
+    shake = 12;
+    turbo = 0;
+    sfx.pop();
+    for (let i = 0; i < 14; i++) {
+      particles.push({ kind: 'smoke', x: info.hit.x, d: info.hit.d, vx: fxRnd(-40, 40), vd: fxRnd(-20, 60), r: fxRnd(5, 10), life: fxRnd(0.6, 1.2), max: 1.2 });
+    }
+  }
+
+  function arrive() {
+    state = 'arrive';
+    finalTime = elapsed;
+    laps[stageIdx] = elapsed - lapStart;
+    arriveT = 0;
+    turbo = 0;
+    decel = v * v / (2 * 200);
+    sfx.goal();
+  }
+
+  function update(dt) {
+    if (resumeT > 0) {
+      resumeT -= dt;
+      if (resumeT <= 0) { anchorTouches(); sfx.go(); }
+      return;
+    }
+    if (shake > 0) shake = Math.max(0, shake - dt * 30);
+    if (toast && (toast.life -= dt) <= 0) toast = null;
+    if (split && (split.life -= dt) <= 0) split = null;
+    boostFx = Math.max(0, boostFx - dt);
+    for (const p of particles) {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.d += p.vd * dt;
+      if (p.kind === 'smoke') p.r += dt * 14;
+    }
+    particles = particles.filter(p => p.life > 0);
+
+    if (state === 'title') return;
+
+    if (state === 'ready') {
+      const before = readyT;
+      readyT -= dt;
+      if (before > 0.5 && readyT <= 0.5) sfx.go();
+      if (readyT <= 0) {
+        state = 'play';
+        v = base;
+        anchorTouches();
+        enterStage(0);
+      }
+      return;
+    }
+
+    if (state === 'play') {
+      const si = stageAt(pd);
+      if (si !== stageIdx) enterStage(si);
+
+      // 速さ
+      base += clamp(STAGES[si].speed - base, -80 * dt, 80 * dt);
+      turbo = Math.max(0, turbo - dt);
+      turboMul += clamp((turbo > 0 ? TURBO : 1) - turboMul, -TURBO_RAMP * dt, TURBO_RAMP * dt);
+      v = base * turboMul;
+
+      // ハンドル。0.08 秒で横の最高速まで上がる。なぞり操作は目標の位置でピタッと止まる
+      const steer = steerOf(si), acc = steer / 0.08 * dt;
+      const t = activeInput();
+      const drag = t && t.kind === 'drag';
+      const rest = drag ? t.x - car.x : 0;           // 目標まであと何 px か
+      const want = drag ? clamp(rest / dt, -steer, steer) : t ? t.dir * steer : 0;
+      if (drag && car.vx * rest < 0) car.vx = 0;     // 切り返しはすぐ効かせる
+      car.vx += clamp(want - car.vx, -acc, acc);
+      // 目標に着いても横の速さは 0 に戻さない。戻すと、なぞり続けているあいだ何度も止まってガタつく
+      if (drag && Math.abs(car.vx * dt) > Math.abs(rest)) car.vx = rest / dt;
+      car.x = clamp(car.x + car.vx * dt, 8, W - 8);
+      // 車は進んでいる方向を向く
+      car.th += (clamp(Math.atan2(car.vx, v), -TH_MAX, TH_MAX) - car.th) * Math.min(1, dt * 16);
+
+      pd += v * dt;
+      elapsed += dt;
+
+      // 当たり判定とギリギリ判定
+      const pr = probe();
+      if (pr.hit) { crash(pr); return; }
+      if (pr.margin <= NEAR_PX) {
+        nearT += dt;
+        if (nearArmed && nearT >= 0.2) { nearArmed = false; addTurbo(1.0); }
+      } else {
+        nearT = 0;
+        if (pr.margin > NEAR_PX + 8) nearArmed = true;
+      }
+
+      // ハート（メッセージ通知）を取ったら、読み上げを聞いてうれしくなってターボ
+      for (const h of hearts) {
+        if (h.got || Math.abs(h.d - pd) > 30 || Math.abs(h.x - car.x) > 24) continue;
+        h.got = true;
+        const lines = LINES[si];
+        showToast('🔊 ' + lines[1 + (msgIdx - 1) % (lines.length - 1)]);
+        msgIdx++;
+        addTurbo(HEART_TURBO);
+        sfx.notify();
+        for (let i = 0; i < 6; i++) {
+          particles.push({ kind: 'heart', x: h.x + fxRnd(-8, 8), d: h.d, vx: fxRnd(-60, 60), vd: fxRnd(40, 120), r: fxRnd(4, 7), life: 0.7, max: 0.7 });
+        }
+      }
+      const gap = STAGES[si].gap;
+      if (pr.width <= 2 * CAR_HALF + gap + 6) {
+        if (holeArmed) { holeArmed = false; addTurbo(1.5); }
+      } else if (pr.width > 2 * CAR_HALF + gap + 20) holeArmed = true;
+      for (const tg of tags) {
+        if (tg.done || pd < tg.d) continue;
+        tg.done = true;
+        if (tg.kind === 'crank') addTurbo(1.5);
+        else if (tg.kind === 'scurve') addTurbo(1.5);
+        else if (tg.kind === 'slalom') addTurbo(2.0);
+      }
+
+      // 予告の標識
+      warnSign = null;
+      for (const s of signs) {
+        if (s.d < pd + WARN && s.until > pd) {
+          if (!s.seen) { s.seen = true; sfx.warn(); }
+          warnSign = s;
+        }
+      }
+
+      // ターボの光の筋
+      if (turboMul > 1.02) {
+        for (let n = 120 * dt; n > 0; n--) {
+          if (Math.random() > n) continue;
+          particles.push({ kind: 'streak', x: car.x - Math.sin(car.th) * 26 + fxRnd(-10, 10), d: pd - Math.cos(car.th) * 26, vx: 0, vd: -v * 0.4, r: fxRnd(14, 30), life: 0.25, max: 0.25 });
+        }
+        // 画面の両わきを流れる線（スピード感）
+        if (Math.random() < 36 * dt) {
+          const side = Math.random() < 0.5;
+          particles.push(solid
+            ? { kind: 'speed', x: side ? fxRnd(-60, 60) : fxRnd(W - 60, W + 60), h: fxRnd(20, 130), d: pd + 520, vx: 0, vd: -v * 1.2, r: fxRnd(60, 130), life: 0.6, max: 0.6 }
+            : { kind: 'speed', x: side ? fxRnd(4, 70) : fxRnd(W - 70, W - 4), d: pd + carY() + 20, vx: 0, vd: -v * 1.2, r: fxRnd(40, 90), life: 0.6, max: 0.6 });
+        }
+      }
+
+      if (pd >= GOAL_D) arrive();
+      genAhead();
+      prune();
+      return;
+    }
+
+    if (state === 'crash') {
+      crashT += dt;
+      car.spin += car.spinV * dt;
+      car.spinV *= Math.exp(-2.5 * dt);
+      v *= Math.exp(-3 * dt);
+      pd += v * dt;
+      if (Math.random() < 30 * dt) {
+        particles.push({ kind: 'smoke', x: car.x + fxRnd(-8, 8), d: pd + fxRnd(-10, 10), vx: fxRnd(-20, 20), vd: fxRnd(0, 30), r: fxRnd(4, 8), life: fxRnd(0.5, 1), max: 1 });
+      }
+      if (crashT > 1.3) showEnd();
+      return;
+    }
+
+    if (state === 'arrive') {
+      v = Math.max(0, v - decel * dt);
+      pd += v * dt;
+      car.x += (W / 2 - car.x) * Math.min(1, dt * 1.5);
+      car.th *= Math.exp(-6 * dt);
+      if (v <= 0) {
+        arriveT += dt;
+        if (Math.random() < 15 * dt) {
+          particles.push({ kind: 'heart', x: W / 2 + fxRnd(-30, 30), d: GOAL_D + 300, vx: fxRnd(-10, 10), vd: fxRnd(40, 70), r: fxRnd(6, 10), life: 1.4, max: 1.4 });
+        }
+        if (arriveT > 1.1 && clearScreen.classList.contains('hidden')) showClear();
+      }
+    }
+  }
+
+  function showEnd() {
+    state = 'over';
+    pauseBtn.classList.remove('show');
+    clearInput();
+    const progress = Math.min(1, pd / GOAL_D);
+    const r = record(), before = r.progress;
+    const pct = p => Math.floor(p * 100);
+    if (progress > best.progress) { best.progress = progress; saveRecord('best', best); }
+    if (course === 'today' && progress > today.progress) { today.progress = progress; saveRecord('today', today); }
+    $('endLine').textContent = pick(OVER_LINES);
+    const note = r.time ? `${course === 'today' ? '今日の' : ''}ベスト ${fmt(r.time)}`
+      : before > 0 && pct(progress) > pct(before) ? '<b class="best">最高到達を更新！</b>'
+      : before > 0 ? `最高到達 ${pct(before)}%` : '';
+    $('endText').innerHTML =
+      `Lv.${stageIdx + 1} ${STAGES[stageIdx].name} でパンク<br>` +
+      `道のりの <b>${pct(progress)}%</b> まで進んだ（${fmt(elapsed)}）` +
+      (note ? `<br><span class="small">${note}</span>` : '');
+    endScreen.classList.remove('hidden');
+  }
+
+  // ---------- クリア画面 ----------
+  const confettiCv = $('confetti');
+  const confettiCtx = confettiCv.getContext('2d');
+  let confetti = [], confettiOn = false, confettiLast = 0;
+  const CONFETTI_COLORS = ['#ffd34d', '#ff7aa8', '#f2fbff', '#7cc8e8', '#6ad18a', '#ff8fc8', '#b9a0ff'];
+
+  function newPiece(cw, ch, anywhere) {
+    return {
+      x: Math.random() * cw,
+      y: anywhere ? Math.random() * ch : -20 - Math.random() * ch * 0.3,
+      w: 6 + Math.random() * 7,
+      h: 9 + Math.random() * 9,
+      heart: Math.random() < 0.25,
+      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+      vy: 45 + Math.random() * 70,          // ゆっくり落ちる
+      sway: 0.8 + Math.random() * 1.6,       // 左右にゆれる速さ
+      swayAmp: 25 + Math.random() * 45,
+      phase: Math.random() * Math.PI * 2,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 4,
+      flip: 2 + Math.random() * 5,           // くるくる裏返る速さ
+    };
+  }
+
+  function heartPath(c, x, y, s) {
+    c.beginPath();
+    c.moveTo(x, y + s * 0.35);
+    c.bezierCurveTo(x - s, y - s * 0.35, x - s * 0.45, y - s, x, y - s * 0.45);
+    c.bezierCurveTo(x + s * 0.45, y - s, x + s, y - s * 0.35, x, y + s * 0.35);
+    c.closePath();
+  }
+
+  function confettiFrame(now) {
+    if (!confettiOn) return;
+    const dt = Math.min(0.05, (now - confettiLast) / 1000 || 0);
+    confettiLast = now;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = window.innerWidth, ch = window.innerHeight;
+    if (confettiCv.width !== Math.round(cw * dpr) || confettiCv.height !== Math.round(ch * dpr)) {
+      confettiCv.width = Math.round(cw * dpr);
+      confettiCv.height = Math.round(ch * dpr);
+    }
+    const c = confettiCtx;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, cw, ch);
+    const t = now / 1000;
+    for (const p of confetti) {
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      if (p.y > ch + 20) Object.assign(p, newPiece(cw, ch, false), { y: -20 });
+      const x = p.x + Math.sin(t * p.sway + p.phase) * p.swayAmp;
+      c.save();
+      c.translate(x, p.y);
+      c.fillStyle = p.color;
+      if (p.heart) {
+        c.rotate(Math.sin(t * p.sway + p.phase) * 0.4);
+        heartPath(c, 0, 0, p.h * 0.8);
+        c.fill();
+      } else {
+        c.rotate(p.rot + Math.sin(t * p.sway + p.phase) * 0.6);
+        c.scale(1, Math.cos(t * p.flip + p.phase));
+        c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      }
+      c.restore();
+    }
+    requestAnimationFrame(confettiFrame);
+  }
+
+  function showClear() {
+    state = 'clear';
+    pauseBtn.classList.remove('show');
+    clearInput();
+    const r = record(), prev = r.time;
+    const isBest = !prev || finalTime < prev;
+    for (const [name, rec] of course === 'today' ? [['today', today], ['best', best]] : [['best', best]]) {
+      rec.clears++;
+      rec.progress = 1;
+      if (!rec.time || finalTime < rec.time) { rec.time = finalTime; rec.laps = laps.slice(); }
+      saveRecord(name, rec);
+    }
+    $('shareText').hidden = true;
+    $('clearLine').textContent = isBest && prev ? 'はやっ！' : 'おまたせ！';
+    $('clearTime').textContent = fmt(finalTime);
+    const diff = prev ? finalTime - prev : null;
+    $('clearText').innerHTML =
+      (diff === null ? (course === 'today' && best.clears > 1 ? '今日のコース、はじめての到着！' : 'はじめての到着！') :
+        `<span class="diff ${diff < 0 ? 'good' : 'bad'}">ベストと ${diff < 0 ? '-' : '+'}${Math.abs(diff).toFixed(2)}</span>` +
+        (isBest ? '<br><b>ベスト更新！</b>' : `<br><span class="small">ベスト ${fmt(prev)}</span>`)) +
+      `<br><span class="small">${course === 'today' ? dayLabel(courseDay) + 'のコース' : 'おまかせコース'}　到着 ${best.clears} 回目</span>`;
+    $('lapList').innerHTML = laps.map((t, i) =>
+      `<span>Lv.${i + 1} ${STAGES[i].name}</span><span>${fmt(t)}</span>`).join('');
+    clearScreen.classList.remove('hidden');
+    const cw = window.innerWidth, ch = window.innerHeight;
+    confetti = Array.from({ length: 140 }, () => newPiece(cw, ch, true));
+    confettiOn = true;
+    confettiLast = performance.now();
+    requestAnimationFrame(confettiFrame);
+  }
+
+  function hideClearScreen() {
+    confettiOn = false;
+    clearScreen.classList.add('hidden');
+  }
+
+  $('shareBtn').addEventListener('click', async () => {
+    const url = CFG.shareUrl || location.href.split('#')[0].split('?')[0];
+    const label = course === 'today' ? `【${dayLabel(courseDay)}のコース】` : '';
+    const text = `えんせきよけ${label} 待ち合わせに ${fmt(finalTime)} で到着！ 🚙💨`;
+    try {
+      if (CFG.shareSheet && navigator.share) { await navigator.share({ text, url }); return; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      $('shareBtn').textContent = 'コピーしました！';
+      setTimeout(() => { $('shareBtn').textContent = 'タイムを送る'; }, 1500);
+    } catch (_) {
+      // 送れない・コピーできないときは、文字を出して自分でコピーしてもらう
+      $('shareText').textContent = `${text} ${url}`;
+      $('shareText').hidden = false;
+    }
+  });
+
+  // ---------- 描画 ----------
+  const yOf = d => carY() - (d - pd);
+  // ゲームの場所 → 画面の位置。s は 1px が何 px に見えるか。カメラより手前なら null
+  const place = (x, d, h = 0) => solid ? view3d.place(x, d, h) : { x, y: yOf(d), s: 1 };
+  const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+  function rr(c, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function styleKeyAt(d) {
+    return d >= GOAL_D - 40 ? 'plaza' : STAGES[stageAt(d)].style;
+  }
+
+  function visibleEdge(dBot, dTop) {
+    const out = [];
+    const a = edgeAt(dBot);
+    out.push({ d: dBot, l: a.l, r: a.r });
+    let lo = 0, hi = pts.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m].d <= dBot) lo = m + 1; else hi = m; }
+    for (let i = lo; i < pts.length && pts[i].d < dTop; i++) out.push(pts[i]);
+    const b = edgeAt(dTop);
+    out.push({ d: dTop, l: b.l, r: b.r });
+    return out;
+  }
+
+  function edgePath(edge, side, off) {
+    ctx.beginPath();
+    edge.forEach((p, i) => {
+      const x = side < 0 ? p.l - off : p.r + off, y = yOf(p.d);
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    });
+  }
+
+  function drawDecor(st, a, b, edge) {
+    const CELL = 48;
+    if (st.deco === 'sea') {
+      // 左側は海
+      ctx.beginPath();
+      ctx.moveTo(0, yOf(edge[0].d));
+      for (const p of edge) ctx.lineTo(Math.max(0, p.l - 30), yOf(p.d));
+      ctx.lineTo(0, yOf(edge[edge.length - 1].d));
+      ctx.closePath();
+      ctx.fillStyle = '#3d86c6';
+      ctx.fill();
+    }
+    for (let k = Math.floor(a / CELL); k * CELL < b; k++) {
+      const d = k * CELL, y = yOf(d), e = edgeAt(d);
+      for (const side of [-1, 1]) {
+        const h = hash(k * 2 + (side > 0 ? 1 : 0));
+        const room = side < 0 ? e.l - 16 : W - e.r - 16;
+        if (room < 22) continue;
+        const x = side < 0 ? 4 + h * (room - 18) + 9 : e.r + 16 + h * (room - 18) + 9;
+        drawDecoItem(st.deco, x, y, h, side, e);
+      }
+    }
+  }
+
+  const HOUSE_COLORS = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#6b5b4b'];
+  function drawDecoItem(kind, x, y, h, side, e) {
+    if (kind === 'house') {
+      if (h > 0.6) return;
+      const c = HOUSE_COLORS[Math.floor(h * 10) % HOUSE_COLORS.length];
+      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x - 9 + 2, y - 9 + 2, 18, 18);
+      ctx.fillStyle = c; ctx.fillRect(x - 9, y - 9, 18, 18);
+      ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(x - 9, y - 9, 18, 9);
+    } else if (kind === 'tree' || kind === 'cedar') {
+      if (h > 0.7) return;
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      ctx.beginPath(); ctx.arc(x + 2, y + 2, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = kind === 'cedar' ? '#1c3b22' : '#4c8a3c';
+      ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = kind === 'cedar' ? '#2d5a34' : '#6fae54';
+      ctx.beginPath(); ctx.arc(x - 2, y - 2, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'sea') {
+      if (side < 0) {
+        ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x - 6, y, 6, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      } else if (h < 0.4) {
+        ctx.fillStyle = '#5e9c4a';
+        ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (kind === 'lights') {
+      for (let i = 0; i < 3; i++) {
+        const hh = hash(h * 100 + i);
+        ctx.fillStyle = hh < 0.5 ? '#ffd27a' : '#fff3c4';
+        ctx.fillRect(x + (hh - 0.5) * 20, y + (hash(hh * 50) - 0.5) * 20, 2.5, 2.5);
+      }
+    } else if (kind === 'stars') {
+      for (let i = 0; i < 2; i++) {
+        const hh = hash(h * 77 + i);
+        ctx.fillStyle = `rgba(255,255,255,${0.4 + 0.6 * hash(hh + Math.floor(performance.now() / 400))})`;
+        ctx.fillRect(x + (hh - 0.5) * 24, y + (hash(hh * 31) - 0.5) * 24, 2, 2);
+      }
+    } else if (kind === 'flower') {
+      ctx.fillStyle = h < 0.5 ? '#ff8fb1' : '#ffd34d';
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawWorld() {
+    const CY = carY();
+    const dBot = pd - (H - CY) - 30, dTop = pd + CY + 30;
+    const edge = visibleEdge(dBot, dTop);
+    // ステージの境目で色を切り替える
+    const segs = [];
+    let a = dBot;
+    while (a < dTop) {
+      let b, i = -1;
+      if (a >= GOAL_D - 40) b = dTop;
+      else {
+        i = stageAt(a);
+        b = Math.min(dTop, GOAL_D - 40, i + 1 < STAGES.length ? stageStart[i + 1] : Infinity);
+      }
+      segs.push({ a, b, stage: i, st: STYLES[styleKeyAt(a)] });
+      a = b;
+    }
+    for (const s of segs) {
+      const yTop = yOf(s.b), yBot = yOf(s.a);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, yTop - 0.5, W, yBot - yTop + 1);
+      ctx.clip();
+      ctx.fillStyle = s.st.out;
+      ctx.fillRect(0, yTop - 1, W, yBot - yTop + 2);
+      drawDecor(s.st, s.a, s.b, edge);
+      // 道路
+      ctx.beginPath();
+      edge.forEach((p, i) => { if (i) ctx.lineTo(p.l, yOf(p.d)); else ctx.moveTo(p.l, yOf(p.d)); });
+      for (let i = edge.length - 1; i >= 0; i--) ctx.lineTo(edge[i].r, yOf(edge[i].d));
+      ctx.closePath();
+      ctx.fillStyle = s.st.road;
+      ctx.fill();
+      // 路面のつぶつぶ（流れて見えるように）
+      ctx.fillStyle = s.st.speck;
+      for (let k = Math.floor(s.a / 16); k * 16 < s.b; k++) {
+        const d = k * 16, e = edgeAt(d);
+        for (let j = 0; j < 2; j++) {
+          const hx = hash(k * 3 + j);
+          ctx.fillRect(e.l + 6 + hx * (e.r - e.l - 12), yOf(d + hash(k * 7 + j) * 16), 2, 2);
+        }
+      }
+      if (s.stage >= 0) drawRoadName(s.stage, s.st);
+      // 縁石
+      ctx.lineJoin = 'round';
+      for (const side of [-1, 1]) {
+        edgePath(edge, side, 4);
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = s.st.curb;
+        ctx.stroke();
+        if (s.st.stripe) {
+          ctx.setLineDash([12, 12]);
+          ctx.lineDashOffset = ((dBot % 24) + 24) % 24;
+          ctx.strokeStyle = s.st.stripe;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        edgePath(edge, side, 11);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = s.st.curbDark;
+        ctx.stroke();
+        edgePath(edge, side, -3.5);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(0,0,0,.25)';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    drawGoal(dBot, dTop);
+    drawIslands(dBot, dTop);
+    drawHearts();
+    drawSigns();
+  }
+
+  // ステージ名を、道路の「止まれ」のように路面へ縦書きする（札で出すと、先の縁石が隠れるので）
+  function drawRoadName(i, st) {
+    const name = STAGES[i].name, pitch = 48;
+    ctx.fillStyle = st.paint;
+    ctx.font = '900 28px "Hiragino Sans", "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let k = 0; k < name.length; k++) {
+      const d = stageStart[i] + (i ? 40 : 130) + (name.length - 1 - k) * pitch;
+      const y = yOf(d);
+      if (y < -40 || y > H + 40) continue;
+      const e = edgeAt(d);
+      ctx.save();
+      ctx.translate((e.l + e.r) / 2, y);
+      ctx.scale(1, 1.55);   // 運転席から見て普通に見えるよう、縦に伸ばすのが道路の字
+      ctx.fillText(name[k], 0, 0);
+      ctx.restore();
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  // ハート（スマホの通知アイコン風）。ぼかしの影は重いので、1 回だけ描いた絵を使い回す
+  const HEART_SIZE = 56;
+  const heartSprite = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = HEART_SIZE * 3;
+    const c = cv.getContext('2d');
+    c.scale(3, 3);
+    c.translate(HEART_SIZE / 2, HEART_SIZE / 2);
+    c.shadowColor = 'rgba(255,120,170,.9)';
+    c.shadowBlur = 24;
+    rr(c, -12, -12, 24, 24, 7);
+    c.fillStyle = '#fff';
+    c.fill();
+    c.shadowBlur = 0;
+    c.fillStyle = '#ff5d8f';
+    heartPath(c, 0, 2, 9);
+    c.fill();
+    c.fillStyle = '#ff3b30';
+    c.beginPath(); c.arc(11, -11, 5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fff';
+    c.font = 'bold 8px sans-serif';
+    c.textAlign = 'center';
+    c.fillText('1', 11, -8);
+    return cv;
+  })();
+  function drawHearts() {
+    const t = performance.now() / 1000;
+    for (const h of hearts) {
+      if (h.got) continue;
+      const y = yOf(h.d);
+      if (y < -30 || y > H + 30) continue;
+      const bob = Math.sin(t * 5 + h.d * 0.01) * 2;
+      ctx.drawImage(heartSprite, h.x - HEART_SIZE / 2, y + bob - HEART_SIZE / 2, HEART_SIZE, HEART_SIZE);
+    }
+  }
+
+  function stripes(x, y, w, h, c1, c2, size = 8) {
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = c1;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = c2;
+    for (let s = -h; s < w + h; s += size * 2) {
+      ctx.beginPath();
+      ctx.moveTo(x + s, y + h);
+      ctx.lineTo(x + s + size, y + h);
+      ctx.lineTo(x + s + size + h, y);
+      ctx.lineTo(x + s + h, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawIslands(dBot, dTop) {
+    for (const o of islands) {
+      const top = o.kind === 'rect' ? o.d1 : o.cd + o.rad;
+      const bot = o.kind === 'rect' ? o.d0 : o.cd - o.rad;
+      if (top < dBot || bot > dTop) continue;
+      const st = STYLES[styleKeyAt(bot)];
+      if (o.kind === 'circle') {
+        const x = o.cx, y = yOf(o.cd);
+        ctx.fillStyle = 'rgba(0,0,0,.2)';
+        ctx.beginPath(); ctx.arc(x + 2, y + 3, o.rad, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = st.curb;
+        ctx.beginPath(); ctx.arc(x, y, o.rad, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = st.curbDark; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#5f9f47';
+        ctx.beginPath(); ctx.arc(x, y, o.rad - 7, 0, Math.PI * 2); ctx.fill();
+        for (let i = 0; i < 6; i++) {
+          const a = i / 6 * Math.PI * 2 + o.rad;
+          ctx.fillStyle = i % 2 ? '#ff8fb1' : '#ffd34d';
+          ctx.beginPath(); ctx.arc(x + Math.cos(a) * (o.rad - 15), y + Math.sin(a) * (o.rad - 15), 3, 0, Math.PI * 2); ctx.fill();
+        }
+        continue;
+      }
+      const x = o.x0, w = o.x1 - o.x0, y = yOf(o.d1), h = o.d1 - o.d0;
+      ctx.fillStyle = 'rgba(0,0,0,.22)';
+      rr(ctx, x + 2, y + 3, w, h, 4); ctx.fill();
+      switch (o.look) {
+        case 'stop':
+          rr(ctx, x, y, w, h, 4); ctx.fillStyle = '#d6d0c2'; ctx.fill();
+          ctx.strokeStyle = '#8f887a'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.fillStyle = '#f0c02c'; ctx.fillRect(x + 4, y + h / 2 - 2, Math.max(0, w - 8), 4);
+          break;
+        case 'lantern':
+          rr(ctx, x, y, w, h, 3); ctx.fillStyle = '#b7b2a6'; ctx.fill();
+          ctx.strokeStyle = '#6f6a60'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.fillStyle = '#ffb347'; ctx.fillRect(x + w / 2 - 4, y + h / 2 - 4, 8, 8);
+          break;
+        case 'barrier':
+          rr(ctx, x, y, w, h, 3);
+          stripes(x, y, w, h, '#fff', '#e0392f', 7);
+          rr(ctx, x, y, w, h, 3); ctx.strokeStyle = '#7a1d17'; ctx.lineWidth = 1.5; ctx.stroke();
+          break;
+        case 'slalom':
+          rr(ctx, x, y, w, h, 4);
+          stripes(x, y, w, h, st.curb, st.stripe || '#d8433a', 8);
+          rr(ctx, x, y, w, h, 4); ctx.strokeStyle = st.curbDark; ctx.lineWidth = 1.5; ctx.stroke();
+          break;
+        case 'moon':
+          ctx.fillStyle = 'rgba(200,220,255,.22)';
+          rr(ctx, x - 6, y - 6, w + 12, h + 12, 10); ctx.fill();
+          rr(ctx, x - 3, y - 3, w + 6, h + 6, 8); ctx.fill();
+          rr(ctx, x, y, w, h, 5); ctx.fillStyle = st.curb; ctx.fill();
+          rr(ctx, x, y, w, h, 5); ctx.strokeStyle = st.curbDark; ctx.lineWidth = 1.5; ctx.stroke();
+          break;
+        default: { // notch / island / median
+          rr(ctx, x, y, w, h, 5); ctx.fillStyle = st.curb; ctx.fill();
+          ctx.strokeStyle = st.curbDark; ctx.lineWidth = 1.5; ctx.stroke();
+          if (w > 14 && h > 14) {
+            rr(ctx, x + 5, y + 5, w - 10, h - 10, 3);
+            ctx.fillStyle = o.look === 'notch' ? st.out : '#5f9f47';
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }
+
+  // 標識の板（真ん中が原点）
+  function drawSignFace(c, s) {
+    if (s.kind === 'closed') {
+      rr(c, -22, -16, 44, 30, 4); c.fillStyle = '#1f5fbf'; c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+      for (const side of [-1, 1]) {
+        const cx = side * 10;
+        if (side === s.side) {
+          c.strokeStyle = '#ff4a3d'; c.lineWidth = 3;
+          c.beginPath(); c.moveTo(cx - 5, -8); c.lineTo(cx + 5, 4); c.moveTo(cx + 5, -8); c.lineTo(cx - 5, 4); c.stroke();
+        } else {
+          c.fillStyle = '#fff';
+          c.beginPath(); c.moveTo(cx, -10); c.lineTo(cx + 6, -2); c.lineTo(cx + 2, -2); c.lineTo(cx + 2, 6); c.lineTo(cx - 2, 6); c.lineTo(cx - 2, -2); c.lineTo(cx - 6, -2); c.closePath(); c.fill();
+        }
+      }
+    } else {
+      c.rotate(Math.PI / 4);
+      rr(c, -12, -12, 24, 24, 3); c.fillStyle = '#ffd23f'; c.fill();
+      c.strokeStyle = '#222'; c.lineWidth = 2; c.stroke();
+      c.rotate(-Math.PI / 4);
+      c.strokeStyle = '#222'; c.lineWidth = 2.5;
+      c.beginPath();
+      if (s.kind === 'crank') { c.moveTo(-5, 8); c.lineTo(-5, 0); c.lineTo(5, 0); c.lineTo(5, -8); }
+      else { c.arc(0, 0, 6, -Math.PI * 0.2, Math.PI * 1.5); }
+      c.stroke();
+    }
+    c.font = 'bold 10px sans-serif';
+    c.textAlign = 'center';
+    c.lineWidth = 3;
+    c.strokeStyle = 'rgba(0,0,0,.7)';
+    c.strokeText(SIGN_TEXT[s.kind], 0, 28);
+    c.fillStyle = '#fff';
+    c.fillText(SIGN_TEXT[s.kind], 0, 28);
+  }
+
+  const SIGN_TEXT = { crank: 'クランク', round: 'ロータリー', closed: '通行止め' };
+  function drawSigns() {
+    for (const s of signs) {
+      const y = yOf(s.d);
+      if (y < -50 || y > H + 50) continue;
+      const e = edgeAt(s.d);
+      const leftRoom = e.l - 12, rightRoom = W - (e.r + 12);
+      const x = leftRoom >= rightRoom ? Math.max(20, leftRoom / 2) : Math.min(W - 20, e.r + 12 + rightRoom / 2);
+      ctx.save();
+      ctx.translate(x, y);
+      drawSignFace(ctx, s);
+      ctx.restore();
+    }
+  }
+
+  function drawGoal(dBot, dTop) {
+    if (GOAL_D + 500 < dBot || GOAL_D > dTop) return;
+    // ゴールの線
+    const y = yOf(GOAL_D);
+    for (let i = 0; i < 34; i++) {
+      for (let j = 0; j < 2; j++) {
+        ctx.fillStyle = (i + j) % 2 ? '#222' : '#fff';
+        ctx.fillRect(PLAZA_L + i * 10, y - j * 10, 10, 10);
+      }
+    }
+    // 時計台
+    const ty = yOf(GOAL_D + 400);
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(W / 2 - 26 + 4, ty - 26 + 4, 52, 52);
+    ctx.fillStyle = '#b5764a'; ctx.fillRect(W / 2 - 26, ty - 26, 52, 52);
+    ctx.fillStyle = '#7e4b2b'; ctx.fillRect(W / 2 - 26, ty - 26, 52, 8);
+    ctx.fillStyle = '#fff8e6'; ctx.beginPath(); ctx.arc(W / 2, ty + 4, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(W / 2, ty + 4); ctx.lineTo(W / 2, ty - 7); ctx.moveTo(W / 2, ty + 4); ctx.lineTo(W / 2 + 7, ty + 4); ctx.stroke();
+    // 待っている相手
+    drawPartner(W / 2, yOf(GOAL_D + 300));
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#7a4a2a';
+    ctx.fillText('待ち合わせ場所', W / 2, yOf(GOAL_D + 440));
+  }
+
+  function drawPartner(x, y) {
+    const t = performance.now() / 1000;
+    ctx.fillStyle = 'rgba(0,0,0,.2)';
+    ctx.beginPath(); ctx.ellipse(x + 2, y + 4, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff8fb1';
+    ctx.beginPath(); ctx.ellipse(x, y + 2, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+    // 手を振る
+    const wave = Math.sin(t * 8) * 0.5;
+    ctx.strokeStyle = '#f4c7a1'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 12, y); ctx.lineTo(x + 20 + Math.cos(wave) * 4, y - 10 + Math.sin(wave) * 4); ctx.stroke();
+    ctx.lineCap = 'butt';
+    if (partnerReady) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y - 2, 10, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(partnerImg, x - 10, y - 12, 20, 20);
+      ctx.restore();
+      ctx.strokeStyle = '#ff7aa8'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y - 2, 10, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#4a3326';
+      ctx.beginPath(); ctx.arc(x, y - 2, 9, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#ff5d8f';
+    heartPath(ctx, x, y - 22 + Math.sin(t * 4) * 3, 9);
+    ctx.fill();
+  }
+
+  // 水色のコンパクトカー（真上から見たところ。前が上）
+  function drawCar(c, x, y, angle = 0, flat = -1, glow = false) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.fillStyle = 'rgba(0,0,0,.28)';
+    rr(c, -12, -22, 30, 52, 9); c.fill();
+    // タイヤ（少しだけ見える）
+    [[-16, -21], [11, -21], [-16, 11], [11, 11]].forEach(([tx, ty], i) => {
+      c.fillStyle = '#1b1d22';
+      if (i === flat) { c.fillRect(tx - 2, ty + 1, 9, 9); }
+      else c.fillRect(tx, ty, 5, 11);
+    });
+    if (glow) { c.shadowColor = 'rgba(160,230,255,.95)'; c.shadowBlur = 14; }
+    const g = c.createLinearGradient(-15, 0, 15, 0);
+    g.addColorStop(0, '#4a9cc0');
+    g.addColorStop(0.2, '#7cc8e8');
+    g.addColorStop(0.5, '#9ddaf2');
+    g.addColorStop(0.8, '#7cc8e8');
+    g.addColorStop(1, '#4a9cc0');
+    c.fillStyle = g;
+    rr(c, -15, -26, 30, 52, 9); c.fill();
+    c.shadowBlur = 0;
+    c.strokeStyle = '#2f7aa0'; c.lineWidth = 1; c.stroke();
+    // ミラー
+    c.fillStyle = '#5fb3d8';
+    c.beginPath(); c.ellipse(-16.5, -9, 2.4, 1.6, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(16.5, -9, 2.4, 1.6, 0, 0, Math.PI * 2); c.fill();
+    // 大きく寝たフロントガラス（ボンネットは短い）
+    c.fillStyle = '#23384a';
+    c.beginPath(); c.moveTo(-10, -18); c.lineTo(10, -18); c.lineTo(12.5, -3); c.lineTo(-12.5, -3); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.35)';
+    c.beginPath(); c.moveTo(-5, -17); c.lineTo(-1, -17); c.lineTo(-5, -5); c.lineTo(-9, -5); c.closePath(); c.fill();
+    // 屋根
+    c.fillStyle = '#8fd2ee';
+    rr(c, -11.5, -3, 23, 18, 4); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.28)';
+    rr(c, -8, -1, 6, 14, 3); c.fill();
+    // 横の窓
+    c.fillStyle = '#23384a';
+    c.fillRect(-13.8, -2, 2, 16);
+    c.fillRect(11.8, -2, 2, 16);
+    // リアガラス（ハッチバック）
+    c.beginPath(); c.moveTo(-11, 16); c.lineTo(11, 16); c.lineTo(9.5, 21.5); c.lineTo(-9.5, 21.5); c.closePath(); c.fill();
+    // ヘッドライト・テールランプ
+    c.fillStyle = '#fffbe0';
+    c.beginPath(); c.ellipse(-9.5, -23.5, 3.6, 1.6, -0.25, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(9.5, -23.5, 3.6, 1.6, 0.25, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#e0383a';
+    c.fillRect(-14, 17, 2.2, 7);
+    c.fillRect(11.8, 17, 2.2, 7);
+    c.restore();
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      const a = Math.max(0, p.life / p.max), h = p.h || 0;
+      const q = place(p.x, p.d, p.kind === 'smoke' ? 6 + (p.max - p.life) * 26 : p.kind === 'heart' ? 22 : p.kind === 'streak' ? 8 : h);
+      if (!q) continue;
+      if (p.kind === 'smoke') {
+        ctx.fillStyle = `rgba(220,220,220,${0.5 * a})`;
+        ctx.beginPath(); ctx.arc(q.x, q.y, p.r * q.s, 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'streak' || p.kind === 'speed') {
+        const e = place(p.x, p.d - p.r, p.kind === 'streak' ? 8 : h);
+        if (!e) continue;
+        ctx.strokeStyle = p.kind === 'streak' ? `rgba(150,230,255,${0.8 * a})` : `rgba(255,255,255,${0.35 * a})`;
+        ctx.lineWidth = 2 * Math.max(0.6, q.s);
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(e.x, e.y); ctx.stroke();
+      } else if (p.kind === 'heart') {
+        ctx.fillStyle = `rgba(255,93,143,${a})`;
+        heartPath(ctx, q.x, q.y, p.r * q.s);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawHUD() {
+    ctx.fillStyle = 'rgba(12,24,38,.6)';
+    ctx.fillRect(0, 0, W, 56);
+    const si = Math.max(0, stageIdx);
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cfefff';
+    ctx.fillText(`Lv.${si + 1} ${STAGES[si].name}`, 12, 20);
+    // タイム
+    ctx.font = 'bold 22px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(fmt(state === 'arrive' || state === 'clear' ? finalTime : elapsed), W / 2 + 34, 20);
+    // ベストとの差
+    if (split) {
+      ctx.globalAlpha = Math.min(1, split.life / 0.3);
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = split.diff < 0 ? '#7dffb0' : '#ffb0b0';
+      ctx.fillText(`ベスト ${split.diff < 0 ? '−' : '+'}${Math.abs(split.diff).toFixed(2)}`, 12, 33);
+      ctx.globalAlpha = 1;
+    }
+    // ターボの残り
+    if (turbo > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,.2)';
+      ctx.fillRect(W / 2 + 4, 33, 60, 3);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(W / 2 + 4, 33, 60 * turbo / TURBO_MAX, 3);
+    }
+    // 待ち合わせ場所までの進み具合
+    const x0 = 12, x1 = W - 70, by = 45;
+    ctx.fillStyle = 'rgba(255,255,255,.22)';
+    rr(ctx, x0, by - 2, x1 - x0, 4, 2); ctx.fill();
+    const prog = clamp(pd / GOAL_D, 0, 1);
+    ctx.fillStyle = '#7cc8e8';
+    rr(ctx, x0, by - 2, (x1 - x0) * prog, 4, 2); ctx.fill();
+    ctx.fillStyle = '#7cc8e8';
+    ctx.beginPath(); ctx.arc(x0 + (x1 - x0) * prog, by, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff5d8f';
+    heartPath(ctx, x1 + 10, by + 1, 8); ctx.fill();
+    ctx.textBaseline = 'alphabetic';
+
+    // 相手からのメッセージ
+    if (toast) {
+      const a = Math.min(1, toast.life / 0.3, (toast.max - toast.life) / 0.2 + 0.2);
+      ctx.globalAlpha = a;
+      ctx.font = 'bold 17px sans-serif';
+      const tw = Math.min(W - 84, ctx.measureText(toast.text).width);
+      const bx = 10, byy = 62, bw = tw + 60, bh = 42;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.35)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      rr(ctx, bx, byy, bw, bh, 21); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.restore();
+      rr(ctx, bx, byy, bw, bh, 21); ctx.strokeStyle = '#ff7aa8'; ctx.lineWidth = 2.5; ctx.stroke();
+      const ax = bx + 21, ay = byy + 21;
+      ctx.fillStyle = '#ffd6e5';
+      ctx.beginPath(); ctx.arc(ax, ay, 15, 0, Math.PI * 2); ctx.fill();
+      if (partnerReady) {
+        ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, 15, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(partnerImg, ax - 15, ay - 15, 30, 30); ctx.restore();
+      } else {
+        ctx.fillStyle = '#ff5d8f'; heartPath(ctx, ax, ay + 2, 10); ctx.fill();
+      }
+      ctx.fillStyle = '#13293d';
+      ctx.textAlign = 'left';
+      ctx.fillText(toast.text, bx + 44, byy + 27, W - 84);
+      ctx.globalAlpha = 1;
+    }
+
+    // 標識の予告
+    if (warnSign && state === 'play') {
+      const msg = warnSign.kind === 'closed' ? (warnSign.side < 0 ? '左は通行止め  右へ ▶' : '◀ 左へ  右は通行止め')
+        : warnSign.kind === 'crank' ? '⚠ クランク注意' : '⚠ ロータリー';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      const blink = Math.floor(performance.now() / 250) % 2;
+      const mw = ctx.measureText(msg).width + 32;
+      ctx.fillStyle = blink ? 'rgba(255,210,63,.95)' : 'rgba(255,180,40,.95)';
+      rr(ctx, W / 2 - mw / 2, 112, mw, 26, 13); ctx.fill();
+      ctx.fillStyle = '#222';
+      ctx.fillText(msg, W / 2, 130);
+    }
+  }
+
+  // パンクした瞬間の「パァンッ！」（マンガの効果音のようなギザギザの吹き出し）
+  function drawBurst(hx, hy) {
+    const t = crashT;
+    // 0.12 秒でポンと大きくなって、少し戻る
+    const sc = t < 0.12 ? 0.3 + (t / 0.12) * 0.85 : 1.15 - Math.min(0.15, (t - 0.12) * 1.5);
+    const x = clamp(hx, 112, W - 112), y = clamp(hy - 60, 110, H - 60);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.08);
+    ctx.scale(sc, sc);
+    const spikes = 14;
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i / (spikes * 2)) * Math.PI * 2;
+      const r = i % 2 ? 58 + (i % 4 === 1 ? 6 : 0) : 88 + (i % 4 === 0 ? 8 : 0);
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.62);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffe14d';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#d7261e';
+    ctx.stroke();
+    ctx.font = '900 30px "Hiragino Sans", "Noto Sans JP", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#fff';
+    ctx.strokeText('パァンッ！', 0, 2);
+    ctx.fillStyle = '#d7261e';
+    ctx.fillText('パァンッ！', 0, 2);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  // ターボがかかった瞬間：車のまわりに広がる光の輪と、画面のふちから流れる集中線
+  function drawBoost() {
+    const k = 1 - boostFx / BOOST_FX;   // 0 → 1
+    const at = place(car.x, pd, 12);
+    const cx = at.x, cy = at.y;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = '#9fe6ff';
+    ctx.lineWidth = 5 * (1 - k) + 1;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 26 + k * 70, 34 + k * 90, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 18; i++) {
+      const h = hash(boostSeed + i);
+      const side = i % 2 ? 1 : -1;
+      const x0 = side < 0 ? 0 : W, y0 = 60 + h * (H - 60);
+      const len = 50 + hash(boostSeed + i * 7) * 70 + k * 40;
+      const dx = cx - x0, dy = cy - 40 - y0, dl = Math.hypot(dx, dy) || 1;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + dx / dl * len, y0 + dy / dl * len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function draw(dt = 0, ms = 0) {
+    ctx.save();
+    if (solid) {
+      view3d.render(dt, ms);
+      ctx.clearRect(0, 0, W, H);
+    } else {
+      if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      drawWorld();
+    }
+    drawParticles();
+    const hit = hitMark && place(hitMark.x, hitMark.d);
+    if (hit) {
+      ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(hit.x, hit.y, 12 * hit.s, (solid ? 7 : 12) * hit.s, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    const st = STYLES[styleKeyAt(pd)];
+    if (!solid) drawCar(ctx, car.x, carY(), car.th + car.spin, car.flat, !!st.glow);
+    if (hit) drawBurst(hit.x, hit.y - (solid ? 75 : 0));   // 立体では車が大きいので、車を隠さない高さに
+    if (boostFx > 0) drawBoost();
+    ctx.restore();
+    if (state !== 'title') drawHUD();
+    if (state === 'ready' || resumeT > 0) {
+      const wait = state === 'ready' ? readyT > 0.5 : resumeT > 0.4;
+      ctx.font = 'bold 44px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(12,24,38,.8)';
+      const text = wait ? 'よーい…' : 'スタート！';
+      ctx.strokeText(text, W / 2, H / 2 - 40);
+      ctx.fillStyle = wait ? '#fff' : '#ffe066';
+      ctx.fillText(text, W / 2, H / 2 - 40);
+    }
+    if (state === 'ready' && guide) {
+      // 操作の説明：指が左右に動くアニメーション
+      const fx = W / 2 + Math.sin(performance.now() / 1000 * 4) * 70, fy = carY() + 70;
+      ctx.fillStyle = 'rgba(255,255,255,.25)';
+      rr(ctx, W / 2 - 110, fy - 22, 220, 44, 22); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 95, fy); ctx.lineTo(W / 2 - 83, fy - 8); ctx.moveTo(W / 2 - 95, fy); ctx.lineTo(W / 2 - 83, fy + 8);
+      ctx.moveTo(W / 2 + 95, fy); ctx.lineTo(W / 2 + 83, fy - 8); ctx.moveTo(W / 2 + 95, fy); ctx.lineTo(W / 2 + 83, fy + 8);
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(fx, fy, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 16px sans-serif';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(12,24,38,.8)';
+      ctx.strokeText('指でなぞってハンドル', W / 2, fy + 46);
+      ctx.fillText('指でなぞってハンドル', W / 2, fy + 46);
+    }
+  }
+
+  // タイトルに出す車の絵
+  (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 168; cv.height = 252;
+    const c = cv.getContext('2d');
+    c.scale(4, 4);
+    drawCar(c, 21, 32);
+    $('titleCar').src = cv.toDataURL();
+  })();
+
+  // ---------- 相手の写真えらび ----------
+  // 写真は端末の中だけで使い、どこにも送らない
+  (() => {
+    const file = $('photoFile'), crop = $('cropScreen'), cv = $('cropCanvas'), zoom = $('cropZoom'), note = $('photoNote');
+    const c = cv.getContext('2d');
+    const SIZE = 520, OUT = 320;
+    let img = null, ox = 0, oy = 0, grab = null;
+    const refresh = () => { $('photoResetBtn').hidden = !load('partner'); };
+    refresh();
+
+    function layout() {
+      const k = Math.max(SIZE / img.naturalWidth, SIZE / img.naturalHeight) * parseFloat(zoom.value);
+      const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+      // 円の中に必ず写真がかかるように、動かせる範囲を限る
+      ox = clamp(ox, -(dw - SIZE) / 2, (dw - SIZE) / 2);
+      oy = clamp(oy, -(dh - SIZE) / 2, (dh - SIZE) / 2);
+      return [SIZE / 2 - dw / 2 + ox, SIZE / 2 - dh / 2 + oy, dw, dh];
+    }
+    function drawCrop() {
+      c.clearRect(0, 0, SIZE, SIZE);
+      c.drawImage(img, ...layout());
+    }
+    function close() {
+      crop.classList.add('hidden');
+      if (img) URL.revokeObjectURL(img.src);
+      img = null;
+    }
+
+    $('photoBtn').addEventListener('click', () => { note.hidden = true; file.click(); });
+    file.addEventListener('change', () => {
+      const f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      const im = new Image();
+      im.onload = () => {
+        img = im; ox = 0; oy = 0; zoom.value = 1;
+        drawCrop();
+        crop.classList.remove('hidden');
+      };
+      im.onerror = () => {
+        URL.revokeObjectURL(im.src);
+        note.textContent = 'この画像は読み込めませんでした。別の写真をえらんでください';
+        note.hidden = false;
+      };
+      im.src = URL.createObjectURL(f);
+    });
+    zoom.addEventListener('input', () => { if (img) drawCrop(); });
+    cv.addEventListener('pointerdown', e => {
+      grab = { x: e.clientX, y: e.clientY, ox, oy };
+      capture(cv, e.pointerId);
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!grab || !img) return;
+      const k = SIZE / cv.getBoundingClientRect().width;
+      ox = grab.ox + (e.clientX - grab.x) * k;
+      oy = grab.oy + (e.clientY - grab.y) * k;
+      drawCrop();
+    });
+    for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, () => { grab = null; });
+    $('cropCancel').addEventListener('click', close);
+    $('cropOk').addEventListener('click', () => {
+      if (!img) return;
+      const out = document.createElement('canvas');
+      out.width = out.height = OUT;
+      out.getContext('2d').drawImage(img, ...layout().map(n => n * OUT / SIZE));
+      const data = out.toDataURL('image/jpeg', 0.85);
+      store('partner', data);
+      setPartner(data);
+      refresh();
+      close();
+    });
+    $('photoResetBtn').addEventListener('click', () => {
+      store('partner', null);
+      setPartner(CFG.partner);
+      refresh();
+    });
+  })();
+
+  // ---------- 立体の画面 ----------
+  // three.js が読めない・3D が動かない端末では、真上から見た画面のまま遊べる
+  const GAME = {
+    W, STAGES, STYLES, stageStart, stageAt, styleKeyAt, GOAL_D, PLAZA_L, PLAZA_R, hash, heartSprite, drawSignFace, edgeAt, carY, partnerImg,
+    get H() { return H; }, get pts() { return pts; }, get islands() { return islands; }, get signs() { return signs; }, get hearts() { return hearts; },
+    get genD() { return genD; }, get worldId() { return worldId; }, get pd() { return pd; }, get car() { return car; }, get v() { return state === 'ready' || paused ? 0 : v; },
+    get state() { return state; }, get turboMul() { return turboMul; }, get shake() { return shake; }, get crashT() { return crashT; },
+    get partnerReady() { return partnerReady; },
+  };
+  function setSolid(on) {
+    solid = on && !!view3d;
+    $('scene').style.display = solid ? 'block' : 'none';
+    $('viewBtn').hidden = !view3d;
+    $('viewBtn').textContent = solid ? '🎥 立体' : '🎥 真上';
+    particles = [];
+  }
+  function setup3D() {
+    try {
+      view3d = createView3D(THREE, GAME, $('scene'));
+    } catch (_) {
+      view3d = null;   // 3D が使えない端末
+    }
+    setSolid(load('view') !== 'top');
+    if (!view3d) return;
+    resize();
+    try { $('titleCar').src = view3d.portrait(360, 300); $('titleCar').classList.add('solid'); } catch (_) {}
+    $('scene').addEventListener('webglcontextlost', () => setSolid(false));
+  }
+  $('viewBtn').addEventListener('click', () => {
+    store('view', solid ? 'top' : null);
+    setSolid(!solid);
+  });
+
+  // ---------- ループ ----------
+  reset();
+  resize();
+  setup3D();
+  showBest();
+  let last = performance.now();
+  function frame(now) {
+    const ms = now - last, dt = Math.min(0.033, ms / 1000);
+    last = now;
+    if (!paused) update(dt);
+    draw(paused ? 0 : dt, ms);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
