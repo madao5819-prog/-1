@@ -132,7 +132,7 @@
   /* クリア画面：紙吹雪がひらひら舞う */
   #clearScreen {
     z-index: 26;
-    background: radial-gradient(circle at 50% 35%, #5a3a12 0%, #2b1a0e 70%);
+    background: radial-gradient(circle at 50% 35%, #3a2478 0%, #0d0a20 70%);
   }
   #clearScreen > * { margin-top: 0; margin-bottom: 0; position: relative; z-index: 1; }
   #clearScreen > #confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
@@ -264,8 +264,8 @@
   <p>スマホを縦にして遊んでね</p>
 </div>
 
-<script src="view3d.js?v=ab9502ecc8"></script>
-<script>window.GAME_CONFIG = {"variant": "3d", "face": "face.jpg", "maxLevel": 13, "limitNote": "3D試作版：Lv.13 まで遊べます", "limitTitle": "3D試作版はここまで！", "limitText": "ここまで来たあなたは、かなりのザル。<br>2D版とどっちが好きか、ぜひ教えて！"};
+<script src="view3d.js?v=d8f2c90a9c"></script>
+<script>window.GAME_CONFIG = {"variant": "3d", "face": "face.jpg"};
 </script>
 <script>
 (() => {
@@ -375,13 +375,13 @@
     },
     { // Lv.14 酒呑童子
       throw: ['酒をもてい！', '鬼の一杯', '酒呑童子参上', '百杯目だ', '宴は終わらぬ'],
-      area: ['鬼の瓢箪！', 'にごり酒の滝！'],
+      area: view ? ['鬼の樽じゃ！', 'にごり酒を浴びよ！'] : ['鬼の瓢箪！', 'にごり酒の滝！'],
       gap: ['鬼から逃げろ', '大江山へ逃げろ'],
       intro: ['鬼が来たぞ…'],
     },
     { // Lv.15 バッカス
       throw: ['ワインもあるぞ', '神の宴だ！', 'ぶどう酒の雨！', '酔いこそ自由', '杯を掲げよ'],
-      area: ['ワインの滝！', 'ぶどう畑ごと！'],
+      area: view ? ['ワイン樽ごと！', 'ぶどう畑ごと！'] : ['ワインの滝！', 'ぶどう畑ごと！'],
       gap: ['神は見ている', '酔いに身を任せろ'],
       intro: ['酒の神、降臨'],
     },
@@ -735,6 +735,7 @@
     deathBy = '';
     lastStyle = 'beer';
     cleared = false;
+    wipe = null;
     nextBoss = 0;
     volleys = new Map();
     volleyId = 0;
@@ -914,6 +915,49 @@
     toTitle();
   });
 
+  // 3D版：神様エリアに入ると、その神様のお酒が画面いっぱいにせり上がり、引くと別の舞台になっている
+  const STAGE_NAMES = { shuten: '大江山 鬼の宴', bacchus: '葡萄の神殿', orochi: '八つ首の沼', susanoo: '高天原 嵐の宴' };
+  const WIPE = { rise: 0.45, hold: 1.35, end: 1.9 };
+  let wipe = null;
+  function changeStage(L) {
+    wipe = { t: 0, from: styleFor(L - 1), to: styleFor(L), title: STAGE_NAMES[styleFor(L)], sub: `Lv.${L} ${levelName(L)}` };
+    banner = null;
+    // 隠れているあいだに当たらないよう、飛んでいるものは片付ける
+    beers = [];
+    areas = [];
+    volleys.clear();
+    levelPause = WIPE.end + 0.5;
+    throwTimer = Math.max(throwTimer, levelPause);
+    areaTimer = Math.max(areaTimer, levelPause + 1);
+  }
+  function drawWipe() {
+    const d = DRINKS[STYLES[wipe.to].drink], t = wipe.t;
+    const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    const top = t < WIPE.hold ? H * (1 - ease(t / WIPE.rise)) - 40 * ease(t / WIPE.rise)
+      : -40 + (H + 80) * ease((t - WIPE.hold) / (WIPE.end - WIPE.hold));
+    const surf = x => top + Math.sin(x * 0.03 + t * 9) * 9 + Math.sin(x * 0.07 - t * 13) * 5;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, d.top);
+    g.addColorStop(1, d.bottom);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 10) ctx.lineTo(x, surf(x));
+    ctx.lineTo(W, H);
+    ctx.fill();
+    ctx.fillStyle = d.foam;
+    for (let i = 0; i < 28; i++) { // 水面の泡と、立ちのぼる泡
+      const x = i * W / 27;
+      ctx.beginPath(); ctx.arc(x, surf(x), 9 + (i * 7) % 9, 0, 7); ctx.fill();
+      const y = H - ((t * 260 + i * 97) % (H + 40));
+      if (y > surf(x) + 10) { ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc((i * 61) % W, y, 2 + i % 5, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    ctx.globalAlpha = ease((t - 0.3) / 0.2) * (1 - ease((t - WIPE.hold) / 0.25));
+    outlinedText(wipe.sub, W / 2, H * 0.4, 22, '#d9412b');
+    outlinedText(wipe.title, W / 2, H * 0.4 + 48, 38, '#3a2410');
+    ctx.globalAlpha = 1;
+  }
+
   function levelUp(L) {
     if (CFG.maxLevel && L > CFG.maxLevel) { demoEnd(); return; }
     level = L;
@@ -921,6 +965,7 @@
     throwTimer = Math.max(throwTimer, 1.4);
     areaTimer = Math.max(areaTimer, 2.2);
     banner = { text: `LEVEL UP! Lv.${L} ${levelName(L)}`, life: 0.9, max: 0.9 };
+    if (view && styleFor(L) !== styleFor(L - 1)) changeStage(L);
     sfx.levelUp();
     // Lv.6 からビールをかけてくる人が2人になる
     if (L >= 6 && bosses.length < 2) {
@@ -928,7 +973,7 @@
       bosses.push(makeBoss(b.x > W / 2 ? 80 : W - 80, -b.dir));
       popups.push({ x: W / 2, y: AREA_TOP + 60, text: 'もう1人きた！', life: 1.6, color: '#d9412b' });
     }
-    for (const b of bosses) say(b, line('intro', L), 1.6);
+    for (const b of bosses) say(b, line('intro', L), wipe ? 3.2 : 1.6);
   }
 
   // ---------- 詰み防止 ----------
@@ -1235,6 +1280,7 @@
     }
 
     if (levelPause > 0) levelPause -= dt;
+    if (wipe && (wipe.t += dt) >= WIPE.end) wipe = null;
 
     // 通常攻撃
     const area = areas[0];
@@ -1256,7 +1302,7 @@
     }
 
     // クリアやゲームオーバーになったら、その場で処理を打ち切る
-    const stopped = () => state !== 'play' || paused;
+    const stopped = () => state !== 'play' || paused || (wipe && wipe.t === 0); // 舞台が変わった瞬間も含む
 
     for (const a of areas) {
       a.t += dt;
@@ -2490,7 +2536,8 @@
     const dt = Math.min(0.05, (now - lastDraw) / 1000);
     lastDraw = now;
     const heat = Math.min(1, (level - 1) / 8);
-    view.render({ state, player, bosses, beers, areas, level, time, endTimer, shake, H, heat, paused, faceImg,
+    view.render({ state, player, bosses, beers, areas, level, time, endTimer, shake, H, heat, paused, faceImg, lightning,
+      style: state === 'title' ? 'beer' : wipe && wipe.t < 0.7 ? wipe.from : styleFor(level),
       sway: state === 'play' ? Math.sin(time * 1.3) * params(level, 0).sway : 0 }, dt);
     ctx.clearRect(0, 0, W, H);
     for (const a of areas) {
@@ -2512,6 +2559,7 @@
       drawShout({ ...b, x: m.x, y: m.y, r: m.r }, i);
     });
     if (state !== 'title') drawHUD();
+    if (wipe) drawWipe();
     if (countdown > 0) outlinedText(String(Math.ceil(countdown / RESUME_TIME * 3)), W / 2, H * 0.45, 90, '#e08a00');
     if (state === 'over' && endTimer < 0.5) {
       ctx.fillStyle = `rgba(${drinkOf(lastStyle).rgb},${0.5 * (1 - endTimer / 0.5)})`;
