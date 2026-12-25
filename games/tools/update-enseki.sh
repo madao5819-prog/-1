@@ -2,8 +2,15 @@
 # えんせきよけの最新版を、このサイトの enseki/ に写す。
 # えんせきよけ本体はリポジトリ madao5819-prog/- のブランチ enseki-yoke-design にある（非公開）。
 # 写したあと、相手の写真（ビールよけの face.jpg）とリンクの設定を入れる。
-# 使い方（このリポジトリのいちばん上で）: sh games/tools/update-enseki.sh
+# 使い方（このリポジトリのいちばん上で）:
+#   sh games/tools/update-enseki.sh "えんせきよけ：〇〇できるようになりました" ["えんせきよけ：〇〇"...]
+# 引数は遊ぶ人向けの「変わった点」（1つ以上必須）。games/changes.js に足され、最新版にしたあと一覧に出る。
 set -eu
+if [ $# -eq 0 ]; then
+  echo "変わった点を1つ以上、引数で書いてください。例:"
+  echo '  sh games/tools/update-enseki.sh "えんせきよけ：〇〇できるようになりました"'
+  exit 1
+fi
 SRC_REPO=https://github.com/madao5819-prog/-
 SRC_BRANCH=enseki-yoke-design
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -22,4 +29,5 @@ sed -i "s|<body>|<body>\n$CONFIG|" "$ROOT/enseki/index.html"
 echo "copied from $SRC_BRANCH @ $(git -C "$TMP/src" rev-parse --short HEAD)" > "$ROOT/enseki/VERSION.txt"
 rm -r "$TMP/src"
 rmdir "$TMP"
-echo "enseki/ を更新しました。git add enseki && git commit && git push で公開されます。"
+python3 "$ROOT/games/tools/add-change.py" "$@"
+echo "enseki/ を更新しました。git add enseki games/changes.js && git commit && git push で公開されます。"

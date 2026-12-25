@@ -87,6 +87,20 @@
   }
   #updateBtn:disabled { opacity: .6; }
   .update p { margin: 8px 0 0; color: var(--sub); font-size: 12px; line-height: 1.5; }
+  .changes {
+    max-width: 520px; margin: 14px auto 0; padding: 14px 16px; text-align: left;
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); border-radius: 16px;
+    font-size: 14px; line-height: 1.6;
+  }
+  .changes[hidden] { display: none; }
+  .changes h2 { font-size: 16px; margin: 0 0 6px; color: #ffd66b; }
+  .changes h3 { font-size: 13px; margin: 10px 0 2px; color: var(--sub); font-weight: normal; }
+  .changes ul { margin: 0; padding-left: 1.2em; }
+  .changes li { margin: 2px 0; }
+  .changes p { margin: 0; color: var(--sub); }
+  details.history { max-width: 520px; margin: 14px auto 0; font-size: 13px; color: var(--sub); text-align: left; }
+  details.history summary { text-align: center; cursor: pointer; }
+  details.history .changes { font-size: 13px; }
   #toast {
     position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: #fff; color: var(--card-ink); font-size: 14px; font-weight: bold;
@@ -132,6 +146,8 @@
   <button id="updateBtn">🔄 最新版にする</button>
   <p>ゲームが新しくならないときに押してね。<br>ベスト記録や入れた写真は消えません。</p>
 </div>
+<section class="changes" id="changes" hidden></section>
+<details class="history" id="history"><summary>これまでの変更</summary><div class="changes" id="historyList"></div></details>
 <footer id="footer"></footer>
 <div id="toast"></div>
 
@@ -144,9 +160,11 @@
 </div>
 
 <script src="games.js"></script>
+<script src="changes.js"></script>
 <script>
 (() => {
   const GAMES = window.GAMES || [];
+  const CHANGES = window.CHANGES || [];
   const list = document.getElementById('list');
   const player = document.getElementById('player');
   const frame = document.getElementById('frame');
@@ -254,6 +272,7 @@
   updateBtn.addEventListener('click', async () => {
     if (navigator.onLine === false) { say('インターネットにつながっていません'); return; }
     updateBtn.disabled = true; updateBtn.textContent = '🔄 更新しています…';
+    try { sessionStorage.setItem('minigames.before', CHANGES.length ? CHANGES[0].id : ''); } catch (_) {}
     try {
       if (window.caches) {
         const keys = await caches.keys();
@@ -280,10 +299,37 @@
     }
   });
   if (location.search.includes('u=')) history.replaceState(null, '', location.pathname + location.hash);
+  // 変わった点の表示
+  function renderChanges(box, list) {
+    box.textContent = '';
+    list.forEach(c => {
+      const h = document.createElement('h3'); h.textContent = c.date; box.append(h);
+      const ul = document.createElement('ul');
+      (c.items || []).forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); });
+      box.append(ul);
+    });
+  }
+  renderChanges(document.getElementById('historyList'), CHANGES.slice(0, 10));
+  if (!CHANGES.length) document.getElementById('history').hidden = true;
   try {
     if (sessionStorage.getItem('minigames.updated')) {
       sessionStorage.removeItem('minigames.updated');
-      say('最新版になりました！');
+      const before = sessionStorage.getItem('minigames.before') || '';
+      sessionStorage.removeItem('minigames.before');
+      const box = document.getElementById('changes');
+      const newer = CHANGES.filter(c => c.id > before);
+      box.hidden = false;
+      if (newer.length) {
+        renderChanges(box, newer.slice(0, 10));
+        const h = document.createElement('h2'); h.textContent = '✨ 新しくなったところ'; box.prepend(h);
+        say('最新版になりました！');
+      } else {
+        const h = document.createElement('h2'); h.textContent = 'もう最新版でした';
+        const p = document.createElement('p'); p.textContent = '前に更新してから、変わったところはありません。';
+        box.append(h, p);
+        say('もう最新版でした');
+      }
+      setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
     }
   } catch (_) {}
 
