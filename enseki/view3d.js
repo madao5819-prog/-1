@@ -602,7 +602,9 @@ window.createView3D = function (THREE, G, canvas) {
     yield* scenery(S, L, group, d0, d1);
     stageStart.forEach((s, i) => { if (s >= d0 && s < d1) roadName(group, i); });
     yield;
-    group.add(S.mesh(solid, true));
+    const ground = S.mesh(solid, true);
+    ground.castShadow = castTiles;
+    group.add(ground);
     if (L.p.length) group.add(L.mesh(light, false));
     scene.add(group);
     return group;
@@ -936,6 +938,7 @@ window.createView3D = function (THREE, G, canvas) {
 
   // ---------- タイルの出し入れ ----------
   const tiles = new Map();
+  let castTiles = true;   // 縁石などの影
   let world = -1, buildMax = 0, making = null;   // making：作りかけのタイル
   function drop(group) {
     scene.remove(group);
@@ -1077,18 +1080,56 @@ window.createView3D = function (THREE, G, canvas) {
   }
 
   // ---------- 重いスマホでは、画質を自動で下げる ----------
+  // 重い機種では、見た目への影響が小さい順に軽くしていく。軽くした段は、その日のあいだ覚えておく
   let slow = 0, seen = 0, level = 0;
+  function setLevel(n) {
+    level = n;
+    if (level >= 1) ratio = Math.min(ratio, 1.5);
+    if (level >= 2) {
+      if (props) props.lighten({ shadows: false, reach: 1300 });
+      castTiles = false;
+      for (const g of tiles.values()) for (const m of g.children) m.castShadow = false;
+    }
+    if (level >= 3) { ratio = 1; if (props) props.lighten({ shadows: false, reach: 900 }); }
+    resize(cw, ch);
+  }
+  const QUALITY = 'enseki-yoke-quality', dayKey = new Date().toDateString();
   function watchSpeed(ms) {
     if (G.state !== 'play' || ms > 200) return;
     slow += ms; seen++;
-    if (seen < 90) return;
+    if (seen < 60) return;
     const avg = slow / seen;
     slow = seen = 0;
-    if (avg < 23 || level >= 2) return;
-    level++;
-    if (level === 1) { sun.castShadow = false; ratio = Math.min(ratio, 1.5); }
-    else ratio = 1;
-    resize(cw, ch);
+    if (avg < 19 || level >= 3) return;   // 60 コマ/秒なら 16.7
+    setLevel(level + 1);
+    try { localStorage.setItem(QUALITY, JSON.stringify([dayKey, level])); } catch (_) {}
+  }
+
+  // まだ画面に出ていない物（おやじ・相手・鳥居・夜空など）の描き方と絵も、タイトル画面のうちに GPU へ送っておく
+  let warmed = false;
+  function warm() {
+    warmed = true;
+    const spare = new THREE.Group(), tri = new THREE.BufferGeometry();
+    for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) tri.setAttribute(k, new THREE.Float32BufferAttribute(new Array(n * 3).fill(0), n));
+    // 走りながら作られる物と同じ種類の質感。捨てると描き方も消えるので、見えないまま残しておく
+    const pic = canvasTexture(4, 4, () => {});
+    for (const m of [light, solid,
+      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true }),
+      new THREE.MeshBasicMaterial({ map: pic, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })]) {
+      for (const shadow of [true, false]) { const q = new THREE.Mesh(tri, m); q.receiveShadow = shadow; spare.add(q); }
+    }
+    spare.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: pic, fog: false, depthWrite: false })), new THREE.Sprite(heartMat));
+    spare.position.y = -9000;
+    scene.add(spare);
+    // 隠れている物も全部見えることにして、画面の外で 1 回だけ描く
+    const back = [];
+    scene.traverse(o => { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.render(scene, camera);
+    renderer.setScissorTest(false);
+    for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
+    spare.visible = false;
   }
 
   const v3 = new THREE.Vector3();
@@ -1106,7 +1147,7 @@ window.createView3D = function (THREE, G, canvas) {
       const t = performance.now() / 1000;
       moveCamera(dt, G.state === 'play');
       updateTiles();
-      if (props) { props.update(tiles.values(), -G.pd); if (G.state !== 'play') props.prepare(PROP_ORDER); }
+      if (props) { props.update(tiles.values(), -G.pd); if (G.state !== 'play' && !props.prepare(PROP_ORDER) && !warmed) warm(); }
       updateSky();
       updateCar(dt);
       updateHearts(t);
@@ -1137,5 +1178,9 @@ window.createView3D = function (THREE, G, canvas) {
     },
     get stats() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, tiles: tiles.size, level, buildMax, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }; },
   };
+  try {
+    const q = JSON.parse(localStorage.getItem(QUALITY));
+    if (q && q[0] === dayKey && q[1] > 0) setLevel(Math.min(3, q[1]));
+  } catch (_) {}
   return api;
 };

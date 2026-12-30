@@ -4,7 +4,12 @@
 // ・モデルを作るのは少し時間がかかるので、タイトル画面のあいだに1つずつ済ませる（間に合わなければ、使うときに作る）
 window.createProps = function (THREE, scene, baker) {
   'use strict';
-  const NEAR = 620;        // ここまでの物は影を落とす
+  const NEAR = 480;        // ここまでの物は、細かい形で描いて影を落とす
+  const DETAIL = 0.17;     // それより遠くでは、全体の大きさのこの割合より小さい部品（窓わく・植木鉢など）を省く
+  const ROOM = 48;         // 1 種類につき、はじめに用意する数（走っている途中で作り直すと引っかかる）
+  // 小さな物は、かすんで見えなくなる手前でやめる
+  const TINY = /^(hedge|bench|postbox|cone|flowerbed|vending|pole|guardrail|beach_ball|surfboard|lamp$)/;
+  const TINY_FAR = 1150;
   const CELL = 256, COLS = 4;
   const made = new Map();  // 名前 → 部品の一覧 [{ geo, mat, shadow, near, far }]
   const tmp = new THREE.Object3D();
@@ -17,6 +22,36 @@ window.createProps = function (THREE, scene, baker) {
     const v = new THREE.Vector2();
     for (let i = 0; i < uv.count; i++) { v.set(uv.getX(i), uv.getY(i)).applyMatrix3(t.matrix); if (v.x < -0.01 || v.x > 1.01 || v.y < -0.01 || v.y > 1.01) return true; }
     return false;
+  }
+
+  // 遠くで使う、軽い形を作る。つながった面のかたまりごとに大きさを測り、小さいものを抜く
+  function lighter(idx, pos) {
+    const n = pos.length / 3, up = new Int32Array(n), at = new Map();
+    const root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let i = 0; i < n; i++) {
+      const k = Math.round(pos[i * 3] * 20) + ',' + Math.round(pos[i * 3 + 1] * 20) + ',' + Math.round(pos[i * 3 + 2] * 20);
+      if (at.has(k)) up[i] = at.get(k); else { at.set(k, i); up[i] = i; }
+    }
+    for (let i = 0; i < idx.length; i += 3) { const a = root(idx[i]); up[root(idx[i + 1])] = a; up[root(idx[i + 2])] = a; }
+    const box = new Map(), all = new THREE.Box3(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { const r = root(i); if (!box.has(r)) box.set(r, new THREE.Box3()); v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); box.get(r).expandByPoint(v); all.expandByPoint(v); }
+    const size = b => b.min.distanceTo(b.max), full = size(all), out = [];
+    for (let i = 0; i < idx.length; i += 3) if (size(box.get(root(idx[i]))) >= full * DETAIL) out.push(idx[i], idx[i + 1], idx[i + 2]);
+    return out;
+  }
+
+  // 木は大きな丸いかたまりばかりなので、近い頂点をまとめて面を粗くする
+  function coarser(idx, pos) {
+    const box = new THREE.Box3(), v = new THREE.Vector3(), cell = new Map(), to = [];
+    for (let i = 0; i < pos.length; i += 3) box.expandByPoint(v.set(pos[i], pos[i + 1], pos[i + 2]));
+    const size = box.min.distanceTo(box.max) * 0.11, out = [];
+    for (let i = 0; i < pos.length; i += 3) {
+      const k = [0, 1, 2].map(j => Math.round(pos[i + j] / size)).join();
+      if (!cell.has(k)) cell.set(k, i / 3);
+      to.push(cell.get(k));
+    }
+    for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = [to[idx[i]], to[idx[i + 1]], to[idx[i + 2]]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
+    return out;
   }
 
   function build(name) {
@@ -81,9 +116,12 @@ window.createProps = function (THREE, scene, baker) {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, m0.transparent ? 4 : 3));
       if (atlas) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geo.setIndex(idx);
+      // 頂点は共有して、使う面だけを減らす
+      const less = /^tree_/.test(name) ? coarser(idx, pos) : lighter(idx, pos), far = less.length < idx.length * 0.85 ? new THREE.BufferGeometry() : geo;
+      if (far !== geo) { for (const k in geo.attributes) far.setAttribute(k, geo.attributes[k]); far.setIndex(less); }
       const Mat = m0.isMeshBasicMaterial ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial;
       const mat = new Mat({ vertexColors: true, map: atlas, side: list.some(m => m.material.side === THREE.DoubleSide) ? THREE.DoubleSide : THREE.FrontSide, transparent: m0.transparent, depthWrite: !m0.transparent, blending: m0.blending });
-      parts.push({ geo, mat, shadow: !m0.transparent, tris: idx.length / 3, near: null, far: null });
+      parts.push({ geo, farGeo: far, mat, shadow: !m0.transparent, tris: idx.length / 3, farTris: less.length / 3, near: null, far: null });
     }
     // 使い終わった元の形と絵を片づける
     root.traverse(m => { if (m.isMesh) { m.geometry.dispose(); const t = m.material.map; if (t && !parts.some(p => p.mat.map === t)) t.dispose(); m.material.dispose(); } });
@@ -103,9 +141,9 @@ window.createProps = function (THREE, scene, baker) {
     let m = part[key];
     if (!m || m.instanceMatrix.count < list.length) {
       if (m) { scene.remove(m); m.dispose(); }
-      m = part[key] = new THREE.InstancedMesh(part.geo, part.mat, Math.max(8, Math.ceil(list.length * 1.5)));
+      m = part[key] = new THREE.InstancedMesh(key === 'far' ? part.farGeo : part.geo, part.mat, Math.max(ROOM, Math.ceil(list.length * 1.5)));
       m.frustumCulled = false;
-      m.castShadow = shadow && part.shadow;
+      m.castShadow = shadow && part.shadow && api.shadows;
       m.receiveShadow = shadow && part.shadow;
       scene.add(m);
     }
@@ -118,30 +156,51 @@ window.createProps = function (THREE, scene, baker) {
     m.instanceMatrix.needsUpdate = true;
   }
 
-  let last = Infinity;
+  let last = Infinity, ready = 0;
+  const HIDDEN = [{ x: 0, y: -9000, z: 0, w: 1, h: 1, l: 1, turn: 0 }];
   const api = {
     dirty: false,
+    shadows: true,
+    reach: Infinity,   // ここより遠くの部品は描かない（重いときに縮める）
     has: name => !!(window.MODELS && window.MODELS[name] && baker) && made.get(name) !== null,
-    // タイトル画面のあいだに 1 つずつ作っておく。全部できたら false
-    prepare(names) { for (const n of names) if (api.has(n) && !made.has(n)) { parts(n); return true; } return false; },
+    // タイトル画面のあいだに、部品を 1 つずつ作って、画面の外で 1 回描いておく（形と絵を GPU に送るのも先に済ませる）。
+    // 走っている途中で初めて使うと、そこで引っかかるため。全部できたら false
+    prepare(names) {
+      for (; ready < names.length; ready++) {
+        const n = names[ready];
+        if (!api.has(n)) continue;
+        const ps = parts(n);
+        if (ps) for (const p of ps) { if (!p.near) fill(p, 'near', HIDDEN, true); if (!p.far) fill(p, 'far', HIDDEN, false); }
+        ready++;
+        api.dirty = true;
+        return true;
+      }
+      return false;
+    },
+    // 影をやめる。光の設定は変えない（変えると、全部の質感を作り直して止まる）
+    lighten({ shadows, reach }) {
+      api.shadows = shadows; api.reach = reach; api.dirty = true;
+      for (const ps of made.values()) if (ps) for (const p of ps) if (p.near) p.near.castShadow = p.shadow && shadows;
+    },
     update(tiles, z) {
       if (!api.dirty && Math.abs(z - last) < 90) return;
       api.dirty = false; last = z;
       const near = new Map(), far = new Map();
       for (const g of tiles) for (const q of g.userData.props || []) {
-        if (q.z > z + 260) continue;   // 通りすぎた物は描かない
-        const to = z - q.z < NEAR ? near : far;
+        const away = z - q.z;
+        if (away < -260 || away > api.reach || (away > TINY_FAR && TINY.test(q.name))) continue;   // 通りすぎた物と、遠すぎる物は描かない
+        const to = away < NEAR ? near : far;
         if (!to.has(q.name)) to.set(q.name, []);
         to.get(q.name).push(q);
       }
       for (const n of [...near.keys(), ...far.keys()]) parts(n);
       for (const [n, ps] of made) if (ps) for (const p of ps) {
         const a = near.get(n) || [], b = far.get(n) || [];
-        if (a.length || p.near) fill(p, 'near', a, true);
-        if (b.length || p.far) fill(p, 'far', b, false);
+        if (a.length || (p.near && p.near.count)) fill(p, 'near', a, true);
+        if (b.length || (p.far && p.far.count)) fill(p, 'far', b, false);
       }
     },
-    info: () => [...made].map(([n, p]) => [n, p ? p.length : 0, p ? Math.round(p.reduce((t, q) => t + q.tris, 0)) : 0]),
+    info: () => [...made].map(([n, p]) => [n, p ? p.length : 0, p ? Math.round(p.reduce((t, q) => t + q.tris, 0)) : 0, p ? Math.round(p.reduce((t, q) => t + q.farTris, 0)) : 0]),
   };
   return api;
 };
