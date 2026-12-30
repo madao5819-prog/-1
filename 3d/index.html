@@ -336,7 +336,7 @@
   <p>スマホを縦にして遊んでね</p>
 </div>
 
-<script src="view3d.js?v=d8f2c90a9c"></script>
+<script src="view3d.js?v=cf7988b3e0"></script>
 <script>window.GAME_CONFIG = {"variant": "3d", "face": "face.jpg"};
 
 (() => { try {
@@ -380,8 +380,9 @@
   }
   // 飲み会が進むほど深みにはまっていく。伝説の大酒飲みの鬼「酒呑童子」、酒の神「バッカス」、
   // 八つの樽を飲み干す大蛇「ヤマタノオロチ」を越え、最後に待つのはその大蛇を酒で酔わせて退治した「素戔嗚尊」
-  const LEVEL_NAMES = ['ほろ酔い', '一杯目', 'ほろほろ', '二次会', 'ハシゴ酒', '泥酔', '記憶なし', '地獄の飲み会',
-    '終電なし', '朝まで', '迎え酒', 'ザル', 'うわばみ', '酒呑童子', 'バッカス', 'ヤマタノオロチ', '素戔嗚尊'];
+  // Lv.1〜6 は1次会（居酒屋）、Lv.7〜13 は2次会（バー）、その先は神様エリア
+  const LEVEL_NAMES = ['ほろ酔い', '一杯目', 'ほろほろ', 'ザル', 'うわばみ', '泥酔', '二次会', 'ハシゴ酒',
+    '地獄の飲み会', '終電なし', '記憶なし', '朝まで', '迎え酒', '酒呑童子', 'バッカス', 'ヤマタノオロチ', '素戔嗚尊'];
   const levelName = L => LEVEL_NAMES[Math.min(L, LEVEL_NAMES.length) - 1];
   // 最後のレベル（素戔嗚尊）を越えたらクリア。その後は無限に続けられる
   const CLEAR_LEVEL = LEVEL_NAMES.length;
@@ -403,17 +404,18 @@
       area: ['ジョッキごと！', 'ドバドバ！'],
       intro: ['あったまってきた'],
     },
-    { // Lv.4 二次会
-      throw: ['二次会だ！', '次の店！', '帰さないぞ', '飲み足りん！', '終電？知らん'],
-      area: ['もう一軒ぶん！', 'ハイ追加〜！'],
+    { // Lv.4 ザル
+      throw: ['いくらでも入る', 'ザルだから平気', '水みたいなもん', '店員さん生！', 'まだシラフ'],
+      area: ['大ジョッキ！', '底なし！'],
       double: view ? ['ダブルで！', '2杯まとめて！'] : ['ダブルで！', '滝2本！'],
-      intro: ['二次会いくぞ！'],
+      gap: ['こぼれた所へ', 'すき間はそこだけ'],
+      intro: ['ザルの本気を見よ'],
     },
-    { // Lv.5 ハシゴ酒
-      throw: ['もう一軒！', 'ハシゴだ！', '朝まで！', 'ビールの雨！', '店員さん生！'],
-      area: ['大ジョッキ！', '樽ごと！'],
-      gap: ['そこしかないぞ', '逃げ場1つ！'],
-      intro: ['ハシゴ酒だ！'],
+    { // Lv.5 うわばみ
+      throw: ['ひと飲みだ！', 'ぐびぐびぐび', '一升瓶で来い', '飲み干してやる', 'まるのみ！'],
+      area: ['うわばみの大口！', '丸飲みだ！'],
+      gap: ['飲まれるぞ', '逃げ道ひとつ'],
+      intro: ['うわばみ、目覚める'],
     },
     { // Lv.6 泥酔
       throw: ['うぇ〜い！', 'ひっく！', 'わははは！', '何杯目だっけ', '分身したぞ'],
@@ -421,47 +423,48 @@
       gap: ['ここ以外ビール！', '狭いぞ〜'],
       intro: ['2人に増えたぞ'],
     },
-    { // Lv.7 記憶なし
-      throw: ['ここどこ？', '誰だっけ？', '記憶ないわ', 'ビール！ビール！', '世界が回る'],
-      area: ['覚えてない！', '無意識ドバー'],
-      gap: ['記憶の隙間へ', '逃げてみな'],
-      intro: ['なにも覚えてない'],
+    { // Lv.7 二次会
+      throw: ['二次会だ！', '次の店！', 'ライムどうぞ', '飲み足りん！', 'オシャレに乾杯'],
+      area: view ? ['ビールかけだ！', '瓶ごとシュワーッ！'] : ['もう一軒ぶん！', 'ハイ追加〜！'],
+      double: ['ダブルで！', '2本まとめて！'],
+      gap: ['そこしかないぞ', '逃げ場1つ！'],
+      intro: ['二次会はバーだ！'],
     },
-    { // Lv.8 地獄の飲み会
+    { // Lv.8 ハシゴ酒
+      throw: ['もう一軒！', 'ハシゴだ！', '朝まで！', 'ビールの雨！', 'マスター、瓶で！'],
+      area: view ? ['瓶ごといけ！', '泡あびろ！'] : ['大びん！', '瓶ごと！'],
+      gap: ['そこしかないぞ', '逃げ場1つ！'],
+      intro: ['ハシゴ酒だ！'],
+    },
+    { // Lv.9 地獄の飲み会
       throw: ['おかわり自由！', '逃がさん！', '全員飲め！', '飲み放題だ！', 'ラストオーダー！'],
       area: view ? ['頭からいけ！', '飲み干せ！'] : ['地獄の滝！', '飲み干せ！'],
       gap: ['生き残れるか？', '地獄の一本道'],
       intro: ['地獄へようこそ'],
     },
-    { // Lv.9 終電なし
+    { // Lv.10 終電なし
       throw: ['終電もうないよ', 'タクシーで帰れ', 'もう帰れないぞ', 'まだ飲めるだろ', 'ここからが本番'],
       area: ['終電ドバー！', '帰さん！'],
       gap: ['逃げ場は始発まで', '祈れ！'],
       intro: ['終電、行っちゃったね'],
     },
-    { // Lv.10 朝まで
+    { // Lv.11 記憶なし
+      throw: ['ここどこ？', '誰だっけ？', '記憶ないわ', 'ビール！ビール！', '世界が回る'],
+      area: ['覚えてない！', '無意識ドバー'],
+      gap: ['記憶の隙間へ', '逃げてみな'],
+      intro: ['なにも覚えてない'],
+    },
+    { // Lv.12 朝まで
       throw: ['朝まで飲むぞ', '空が明るい！', '始発で帰るか', '朝日に乾杯！', 'まだ夜だよ'],
       area: ['朝焼けビール！', '夜明けの一杯！'],
       gap: ['朝日の当たる場所へ', '始発に間に合え'],
       intro: ['朝まで行くぞ！'],
     },
-    { // Lv.11 迎え酒
+    { // Lv.13 迎え酒
       throw: ['頭いたい…飲む', '迎え酒だ！', '治すには飲む', 'しじみ汁より酒', 'ゆうべの続き'],
       area: ['二日酔いドバー', '迎えのビール！'],
       gap: ['水を飲め！', '逃げても酒'],
       intro: ['二日酔いには迎え酒'],
-    },
-    { // Lv.12 ザル
-      throw: ['いくらでも入る', 'ザルだから平気', '水みたいなもん', '樽で持ってこい', 'まだシラフ'],
-      area: ['樽ごといけ！', '底なし！'],
-      gap: ['こぼれた所へ', 'すき間はそこだけ'],
-      intro: ['ザルの本気を見よ'],
-    },
-    { // Lv.13 うわばみ
-      throw: ['ひと飲みだ！', 'ぐびぐびぐび', '一升瓶で来い', '飲み干してやる', 'まるのみ！'],
-      area: ['うわばみの大口！', '丸飲みだ！'],
-      gap: ['飲まれるぞ', '逃げ道ひとつ'],
-      intro: ['うわばみ、目覚める'],
     },
     { // Lv.14 酒呑童子
       throw: ['酒をもてい！', '鬼の一杯', '酒呑童子参上', '百杯目だ', '宴は終わらぬ'],
@@ -501,16 +504,18 @@
   };
   // レベルごとの「投げてくる器」と「範囲攻撃で注いでくる容器」
   const STYLES = {
-    beer:    { drink: 'beer', cup: 'mug',       pourer: 'bottle' },     // ジョッキとビール瓶
+    beer:    { drink: 'beer', cup: 'mug',       pourer: 'bottle' },     // 居酒屋：ジョッキとビール瓶
+    bar:     { drink: 'beer', cup: 'longneck',  pourer: 'longneck' },   // バー：ライムを差した細長い瓶
     shuten:  { drink: 'nigori', cup: 'choko',   pourer: 'hyotan' },     // 酒呑童子：お猪口と大瓢箪（にごり酒）
     bacchus: { drink: 'wine', cup: 'wineglass', pourer: 'winebottle' }, // バッカス：ワイングラスとワインボトル
     orochi:  { drink: 'sake', cup: 'masu',      pourer: 'taru' },       // ヤマタノオロチ：升と酒樽
     susanoo: { drink: 'sake', cup: 'sakazuki',  pourer: 'tokkuri' },    // 素戔嗚尊：朱塗りの盃と大徳利（八塩折の酒）
   };
+  const BAR_LEVEL = LEVEL_NAMES.indexOf('二次会') + 1;
   function styleFor(L) {
     const name = levelName(L);
     return name === '素戔嗚尊' ? 'susanoo' : name === 'ヤマタノオロチ' ? 'orochi' : name === 'バッカス' ? 'bacchus'
-      : name === '酒呑童子' ? 'shuten' : 'beer';
+      : name === '酒呑童子' ? 'shuten' : L >= BAR_LEVEL ? 'bar' : 'beer';
   }
   const drinkOf = style => DRINKS[STYLES[style || 'beer'].drink];
 
@@ -1051,8 +1056,8 @@
     toTitle();
   });
 
-  // 3D版：神様エリアに入ると、その神様のお酒が画面いっぱいにせり上がり、引くと別の舞台になっている
-  const STAGE_NAMES = { shuten: '大江山 鬼の宴', bacchus: '葡萄の神殿', orochi: '八つ首の沼', susanoo: '高天原 嵐の宴' };
+  // 3D版：バーや神様エリアに入ると、そこのお酒が画面いっぱいにせり上がり、引くと別の舞台になっている
+  const STAGE_NAMES = { bar: '2次会 ネオンのバー', shuten: '大江山 鬼の宴', bacchus: '葡萄の神殿', orochi: '八つ首の沼', susanoo: '高天原 嵐の宴' };
   const WIPE = { rise: 0.45, hold: 1.35, end: 1.9 };
   let wipe = null;
   function changeStage(L) {
@@ -1589,6 +1594,7 @@
 
   // 神様エリアの背景（バッカス：ワイン色の夜／オロチ：暗い沼／素戔嗚尊：嵐の夜）
   const BG_THEMES = {
+    bar:     { top: [16, 14, 40], bottom: [40, 28, 78], floor: [44, 38, 84] }, // 2次会のバー
     shuten:  { top: [36, 8, 10], bottom: [76, 20, 16], floor: [62, 34, 26] },
     bacchus: { top: [46, 12, 36], bottom: [88, 26, 58], floor: [70, 36, 52] },
     orochi:  { top: [10, 30, 24], bottom: [34, 56, 42], floor: [52, 52, 34] },
@@ -1599,12 +1605,12 @@
   function bgTarget() {
     const theme = BG_THEMES[styleFor(level)];
     if (theme) return { top: theme.top, bottom: theme.bottom, floor: theme.floor, god: 1 };
-    // レベルが上がると店内がだんだん赤く（酔って）くる
+    // レベルが上がると店内がだんだん赤く（酔って）くる。居酒屋は、ビールと色がかぶらない藍色
     const heat = Math.min(1, (level - 1) / 8);
     return {
-      top: [243, 223 - heat * 60, 182 - heat * 90],
-      bottom: [230, 196 - heat * 70, 140 - heat * 80],
-      floor: [176, 122, 63],
+      top: [214 + heat * 20, 226 - heat * 40, 242 - heat * 50],
+      bottom: [168 + heat * 40, 188 - heat * 40, 216 - heat * 50],
+      floor: [64, 78, 116],
       god: 0,
     };
   }
@@ -1699,6 +1705,8 @@
   const BOTTLE_LOOKS = {
     bottle: { glass: ['#4a2306', '#8a4610', '#a85a17', '#3d1c05'], lip: '#6b350c', band: '#e9b23a', bandStart: 0.45, bandLen: 0.28,
               neckLen: 0.24, shoulder: 0.16, label: '#fff4dc', labelBand: '#d9412b', text: 'BEER', textColor: '#3a2410' },
+    longneck: { glass: ['#c98a10', '#ffd45a', '#ffe9a0', '#d99a1c'], lip: '#d8f0f4', band: '#eaf6ff', bandStart: 0.05, bandLen: 0.12,
+              neckLen: 0.36, shoulder: 0.2, label: '#f7fbff', labelBand: '#1c2f6a', text: '', textColor: '#1c2f6a' },
     winebottle: { glass: ['#0d240f', '#1f4d22', '#2e6b30', '#0a1c0b'], lip: '#5e0b26', band: '#8e1b3a', bandStart: 0, bandLen: 0.7,
               neckLen: 0.3, shoulder: 0.12, label: '#f6efe0', labelBand: '#8e1b3a', text: 'VINO', textColor: '#5e0b26' },
   };
@@ -1957,6 +1965,7 @@
     if (pourer === 'hyotan') { const w = Math.max(54, Math.min(78, rw * 0.42)); return { w, h: w * 1.9, mouth: w * 0.2 }; }
     if (pourer === 'taru') { const w = Math.max(64, Math.min(96, rw * 0.5)); return { w, h: w * 1.15, mouth: w * 0.7 }; }
     if (pourer === 'tokkuri') { const w = Math.max(46, Math.min(68, rw * 0.38)); return { w, h: w * 2.3, mouth: w * 0.36 }; }
+    if (pourer === 'longneck') { const w = Math.max(34, Math.min(50, rw * 0.28)); return { w, h: w * 3.5, mouth: w * 0.4 }; }
     if (pourer === 'winebottle') { const w = Math.max(36, Math.min(54, rw * 0.3)); return { w, h: w * 3.1, mouth: w * 0.4 }; }
     const w = Math.max(38, Math.min(58, rw * 0.32));
     return { w, h: w * 2.8, mouth: w * 0.42 };
@@ -2118,7 +2127,7 @@
   }
 
   // 酒呑童子から先は、写真の枠をステージにちなんだ飾りにする
-  const FRAME_COLORS = { shuten: '#b3201a', bacchus: '#e8b33a', orochi: '#2f6b3a', susanoo: '#e8b33a' };
+  const FRAME_COLORS = { bar: '#ff6ab8', shuten: '#b3201a', bacchus: '#e8b33a', orochi: '#2f6b3a', susanoo: '#e8b33a' };
 
   function drawFrameDeco(style, x, y, r) {
     if (style === 'shuten') {
@@ -2303,7 +2312,47 @@
     else if (cup === 'masu') drawMasu();
     else if (cup === 'sakazuki') drawSakazuki();
     else if (cup === 'choko') drawChoko();
+    else if (cup === 'longneck') drawLongneck();
     else drawMug();
+    ctx.restore();
+  }
+
+  // ライムを差した、細長い瓶のビール
+  function drawLongneck() {
+    ctx.beginPath();
+    ctx.moveTo(-3.5, -20);
+    ctx.lineTo(3.5, -20);
+    ctx.lineTo(4, -8);
+    ctx.quadraticCurveTo(9, -4, 9, 2);
+    ctx.lineTo(9, 18);
+    ctx.quadraticCurveTo(9, 20, 7, 20);
+    ctx.lineTo(-7, 20);
+    ctx.quadraticCurveTo(-9, 20, -9, 18);
+    ctx.lineTo(-9, 2);
+    ctx.quadraticCurveTo(-9, -4, -4, -8);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(-9, 0, 9, 0);
+    g.addColorStop(0, '#e8a31a');
+    g.addColorStop(0.35, '#ffe48a');
+    g.addColorStop(1, '#f0a81c');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(235,250,255,.95)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#fffaf0';
+    ctx.fillRect(-3, -16, 6, 6);
+    ctx.fillStyle = '#f7fbff';
+    ctx.fillRect(-9, 4, 18, 10);
+    ctx.fillStyle = '#1c2f6a';
+    ctx.fillRect(-9, 7.5, 18, 3);
+    ctx.save(); // くし形のライム
+    ctx.translate(2, -22);
+    ctx.rotate(0.5);
+    ctx.fillStyle = '#3f9a2e';
+    ctx.beginPath(); ctx.arc(0, 0, 7, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#c9f07a';
+    ctx.beginPath(); ctx.arc(0, 0, 5, Math.PI, 0); ctx.fill();
     ctx.restore();
   }
 
