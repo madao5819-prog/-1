@@ -120,7 +120,7 @@ window.createProps = function (THREE, scene, baker) {
       const less = /^tree_/.test(name) ? coarser(idx, pos) : lighter(idx, pos), far = less.length < idx.length * 0.85 ? new THREE.BufferGeometry() : geo;
       if (far !== geo) { for (const k in geo.attributes) far.setAttribute(k, geo.attributes[k]); far.setIndex(less); }
       const Mat = m0.isMeshBasicMaterial ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial;
-      const mat = new Mat({ vertexColors: true, map: atlas, side: list.some(m => m.material.side === THREE.DoubleSide) ? THREE.DoubleSide : THREE.FrontSide, transparent: m0.transparent, depthWrite: !m0.transparent, blending: m0.blending });
+      const mat = new Mat({ forceSinglePass: true, vertexColors: true, map: atlas, side: list.some(m => m.material.side === THREE.DoubleSide) ? THREE.DoubleSide : THREE.FrontSide, transparent: m0.transparent, depthWrite: !m0.transparent, blending: m0.blending });
       parts.push({ geo, farGeo: far, mat, shadow: !m0.transparent, tris: idx.length / 3, farTris: less.length / 3, near: null, far: null });
     }
     // 使い終わった元の形と絵を片づける
@@ -183,7 +183,7 @@ window.createProps = function (THREE, scene, baker) {
       for (const ps of made.values()) if (ps) for (const p of ps) if (p.near) p.near.castShadow = p.shadow && shadows;
     },
     update(tiles, z) {
-      if (!api.dirty && Math.abs(z - last) < 90) return;
+      if (!api.dirty && Math.abs(z - last) < 90) return false;
       api.dirty = false; last = z;
       const near = new Map(), far = new Map();
       for (const g of tiles) for (const q of g.userData.props || []) {
@@ -199,6 +199,7 @@ window.createProps = function (THREE, scene, baker) {
         if (a.length || (p.near && p.near.count)) fill(p, 'near', a, true);
         if (b.length || (p.far && p.far.count)) fill(p, 'far', b, false);
       }
+      return true;
     },
     info: () => [...made].map(([n, p]) => [n, p ? p.length : 0, p ? Math.round(p.reduce((t, q) => t + q.tris, 0)) : 0, p ? Math.round(p.reduce((t, q) => t + q.farTris, 0)) : 0]),
   };

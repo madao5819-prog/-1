@@ -61,8 +61,10 @@ window.createView3D = function (THREE, G, canvas) {
   const hemi = new THREE.HemisphereLight('#ffffff', '#b9b3a6', 0.6);
   const sun = new THREE.DirectionalLight('#ffffff', 0.6);
   sun.castShadow = true;
+  // 影の絵は、しばらく進むまで使い回す（updateShadows）。動く物の影は flatShadow で別に描く
+  renderer.shadowMap.autoUpdate = false;
   sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 520, bottom: -260, near: 50, far: 1200 });
+  Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 600, bottom: -260, near: 50, far: 1200 });
   sun.shadow.bias = -0.0016;
   scene.add(hemi, sun, sun.target);
   scene.fog = new THREE.Fog('#ffffff', 750, FAR - 120);
@@ -75,7 +77,7 @@ window.createView3D = function (THREE, G, canvas) {
       vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(0.0, 0.42, h)), 1.0); }',
     }));
-  sky.renderOrder = -10;
+  sky.renderOrder = 5;     // 空は最後に描く。町に隠れるところを塗らずに済む
   const backdrop = new THREE.Group();   // いつもカメラについてくる遠景
   backdrop.add(sky);
   scene.add(backdrop);
@@ -245,10 +247,12 @@ window.createView3D = function (THREE, G, canvas) {
     return true;
   }
   // 大きな 1 点もの（鳥居・ゴールの門など）。同じ形を使い回し、beams の中身だけは近づくと透けて消える
-  const bigs = {};
+  const bigs = {}, BIG_ORDER = ['torii', 'shrine', 'fountain', 'clock_tower', 'balloon_arch'];
+  const bigOf = name => name in bigs ? bigs[name] : (bigs[name] = model(name, ['legs', 'beams']));
+  // タイトル画面のうちに 1 つずつ作っておく。全部できたら false
+  function prepareBig() { for (const n of BIG_ORDER) if (!(n in bigs)) { bigOf(n); return true; } return false; }
   function putBig(group, name, x, y, d, { w = 1, h = 1, l = 1, turn = 0 } = {}) {
-    if (!(name in bigs)) bigs[name] = model(name, ['legs', 'beams']);
-    const g = bigs[name];
+    const g = bigOf(name);
     if (!g) return false;
     g.position.set(0, 0, 0); g.scale.set(1, 1, 1); g.updateMatrixWorld(true);
     const place = new THREE.Matrix4().compose(new THREE.Vector3(x - W / 2, y, -d), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(w, h, l));
@@ -340,7 +344,7 @@ window.createView3D = function (THREE, G, canvas) {
   function arch(group, d, draw) {
     const A = new Shape3(d);
     draw(A);
-    const m = A.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true }), false);
+    const m = A.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, forceSinglePass: true }), false);
     m.castShadow = true;
     m.userData.arch = d;
     group.add(m);
@@ -370,7 +374,7 @@ window.createView3D = function (THREE, G, canvas) {
   // コースに出てくる順。タイトル画面のあいだに、この順で作っておく
   const PROP_ORDER = ['bldg_hotel', 'bldg_office', 'tree_round', 'hedge', 'bench', ...HOUSES, 'pole', 'postbox', 'lamp', 'tree_ginkgo', 'cone', 'flowerbed', ...SHOPS, 'vending', 'bldg_glass', 'bldg_dept', 'busstop',
     'guardrail', 'streetsign', 'tree_cedar', 'tree_palm', 'umbrella', 'beach_house', 'surfboard', 'beach_ball', 'yacht', 'lighthouse', 'night_apartment', 'night_neon', 'night_tower', 'lamp_night', 'night_tokyo',
-    'lantern', 'komainu', 'moon_crater', 'moon_rock_a', 'moon_rock_b', 'moon_crystal', 'moon_rabbit', 'moon_palace', 'magpie', 'tree_cherry'];
+    'lantern', 'komainu', 'moon_crater', 'moon_rock_a', 'moon_rock_b', 'moon_crystal', 'moon_rabbit', 'moon_palace', 'magpie', 'bridge_lamp', 'star_lantern', 'tree_cherry'];
   function* scenery(S, L, group, d0, d1) {
     // 48px ごとに、左右へ手前から奥へ並べる
     for (let k = Math.ceil(d0 / 48); k * 48 < d1; k++) {
@@ -585,7 +589,15 @@ window.createView3D = function (THREE, G, canvas) {
       for (let j = 0; j < 2; j++) bits.push([e.l + 8 + hash(d * 3 + j) * (e.r - e.l - 16), d + hash(d + j * 9) * 14, key]);
     }
     for (const [x, d, key] of bits) (key === 'milky' ? L : S).quad(S.at(x, 0.3, d), S.at(x + 2, 0.3, d), S.at(x + 2, 0.3, d + 5), S.at(x, 0.3, d + 5), cc(key === 'milky' ? '#cfd0ff' : STYLES[key].bit3d));
-    // 天の川：橋のふちに、かささぎが並ぶ
+    // 天の川：橋の灯りと、まわりに浮かぶランタン
+    for (let d = Math.ceil(d0 / 180) * 180; d < d1; d += 180) if (G.styleKeyAt(d) === 'milky') {
+      const e = G.edgeAt(d + 20);
+      for (const k of [-1, 1]) {
+        put('bridge_lamp', (k < 0 ? e.l : e.r) + k * 6, CURB_H, d + 20);
+        for (let j = 0; j < 2; j++) { const q = n => hash(d + k * 31 + j * 57 + n); put('star_lantern', (k < 0 ? e.l : e.r) + k * (60 + q(1) * 230), -20 + q(2) * 95, d + q(3) * 150, { s: 1 + q(4) * 0.9, turn: q(5) * 6.28 }); }
+      }
+    }
+    // 橋のふちに、かささぎが並ぶ
     for (let d = Math.ceil(d0 / 36) * 36; d < d1; d += 36) if (G.styleKeyAt(d) === 'milky') { const e = G.edgeAt(d); for (const [x, dd, k] of [[e.l - 6, d, -1], [e.r + 6, d + 10, 1]]) put('magpie', x, CURB_H, dd, { turn: k < 0 ? 0.6 : -0.6 }) || magpie(S, x, CURB_H, dd, k); }
     yield;
     for (const o of G.islands) { const s = o.kind === 'rect' ? o.d0 : o.cd - o.rad; if (s >= d0 && s < d1) block(S, L, o); }
@@ -604,6 +616,7 @@ window.createView3D = function (THREE, G, canvas) {
     yield;
     const ground = S.mesh(solid, true);
     ground.castShadow = castTiles;
+    ground.renderOrder = 1;   // 地面は、上に立つ物のあとに描く
     group.add(ground);
     if (L.p.length) group.add(L.mesh(light, false));
     scene.add(group);
@@ -712,6 +725,50 @@ window.createView3D = function (THREE, G, canvas) {
   const carBase = new THREE.Group();
   carBase.add(under, beam);
   scene.add(carBase);
+
+  // 動く物の影。形を日ざしの向きに地面へつぶして描く。重なっても濃くならないように、同じ所は 1 回だけ塗る
+  const SUN = { x: -210, y: 430, z: 220 }, FLAT_Y = 0.8;
+  const flatten = new THREE.Matrix4().set(1, -SUN.x / SUN.y, 0, 0, 0, 0, 0, FLAT_Y, 0, -SUN.z / SUN.y, 1, 0, 0, 0, 0, 1);
+  const shadeMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -5,
+    stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp });
+  const tmpV = new THREE.Vector3();
+  function flatShadow(root) {
+    const made = new Map();
+    root.traverse(o => { o.castShadow = false; });
+    return () => {
+      for (const q of made.values()) q.visible = false;
+      root.updateMatrixWorld();
+      root.traverseVisible(o => {
+        if (!o.isMesh || o.material.transparent) return;
+        let q = made.get(o);
+        if (!q) {
+          // 小さな部品の影は、ほかの影にまぎれるので描かない
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          if (o.geometry.boundingSphere.radius * o.getWorldScale(tmpV).x < 5) { q = new THREE.Object3D(); made.set(o, q); return; }
+          q = new THREE.Mesh(o.geometry, shadeMat);
+          q.matrixAutoUpdate = false; q.frustumCulled = false; q.renderOrder = 2;
+          made.set(o, q); scene.add(q);
+        }
+        if (!q.isMesh) return;
+        q.visible = true;
+        q.matrix.multiplyMatrices(flatten, o.matrixWorld);
+        q.matrixWorldNeedsUpdate = true;
+      });
+    };
+  }
+  const movers = [flatShadow(C.car)];
+  let shadowOld = true, shadowZ = Infinity, shadowX = 0;
+  function updateShadows(stale) {
+    const lit = sun.intensity * SUN.y / Math.hypot(SUN.x, SUN.y, SUN.z);
+    shadeMat.opacity = lit / (lit + hemi.intensity);
+    for (const f of movers) f();
+    const z = -G.pd;
+    if (G.state === 'play' && !stale && Math.abs(z - shadowZ) < 120 && Math.abs(cam.x - shadowX) < 40) return;
+    shadowZ = z; shadowX = cam.x;
+    sun.target.position.set(cam.x, 0, z - 130);
+    sun.position.set(cam.x + SUN.x, SUN.y, z - 130 + SUN.z);
+    renderer.shadowMap.needsUpdate = true;
+  }
 
   // ---------- 待っている相手 ----------
   const partner = new THREE.Group(), waiting = model('partner', ['body', 'arm', 'head']);
@@ -880,8 +937,9 @@ window.createView3D = function (THREE, G, canvas) {
 
   const bossShadow = flat(74, 120, softTex, { opacity: 0.75 });
   scene.add(boss, bossShadow);
+  movers.push(flatShadow(boss));
   const flying = [makeMug(), makeMug(), makeMug(), makeMug()];
-  for (const m of flying) { m.scale.setScalar(1.45); m.visible = false; scene.add(m); }
+  for (const m of flying) { m.scale.setScalar(1.45); m.visible = false; scene.add(m); movers.push(flatShadow(m)); }
 
   let dressed = null;
   function updateBoss(t) {
@@ -1114,11 +1172,18 @@ window.createView3D = function (THREE, G, canvas) {
     // 走りながら作られる物と同じ種類の質感。捨てると描き方も消えるので、見えないまま残しておく
     const pic = canvasTexture(4, 4, () => {});
     for (const m of [light, solid,
-      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true }),
+      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, forceSinglePass: true }),
       new THREE.MeshBasicMaterial({ map: pic, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })]) {
       for (const shadow of [true, false]) { const q = new THREE.Mesh(tri, m); q.receiveShadow = shadow; spare.add(q); }
     }
     spare.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: pic, fog: false, depthWrite: false })), new THREE.Sprite(heartMat));
+    for (const g of Object.values(bigs)) if (g) {
+      const q = g.clone();
+      spare.add(q);
+      // 近づくと透けて消える横木は、透ける描き方も用意する
+      const beams = q.getObjectByName('beams');
+      if (beams) beams.traverse(o => { if (o.isMesh) { const t = new THREE.Mesh(tri, o.material.clone()); t.material.transparent = true; spare.add(t); } });
+    }
     spare.position.y = -9000;
     scene.add(spare);
     // 隠れている物も全部見えることにして、画面の外で 1 回だけ描く
@@ -1147,7 +1212,10 @@ window.createView3D = function (THREE, G, canvas) {
       const t = performance.now() / 1000;
       moveCamera(dt, G.state === 'play');
       updateTiles();
-      if (props) { props.update(tiles.values(), -G.pd); if (G.state !== 'play' && !props.prepare(PROP_ORDER) && !warmed) warm(); }
+      const stale = shadowOld;
+      shadowOld = false;
+      // 道ばたの物が入れ替わったら、影は次のコマで作り直す（同じコマに重い仕事を重ねない）
+      if (props) { if (props.update(tiles.values(), -G.pd)) shadowOld = true; if (G.state !== 'play' && !warmed && !props.prepare(PROP_ORDER) && !prepareBig()) warm(); }
       updateSky();
       updateCar(dt);
       updateHearts(t);
@@ -1155,8 +1223,7 @@ window.createView3D = function (THREE, G, canvas) {
       updateFaces();
       partner.visible = G.pd > GOAL_D - FAR;
       if (partner.visible) { arm.rotation.z = -0.5 + Math.sin(t * 8) * 0.45; partner.position.y = Math.abs(Math.sin(t * 5)) * (cam.end > 0.4 ? 5 : 0); }
-      sun.target.position.set(cam.x, 0, -G.pd - 130);
-      sun.position.set(cam.x - 210, 430, -G.pd + 90);
+      updateShadows(stale);
       renderer.render(scene, camera);
       watchSpeed(ms);
     },
