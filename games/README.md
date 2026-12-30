@@ -15,7 +15,7 @@
 | `tools/add-change.py` | `changes.js` に1回分を足す |
 | `manifest.webmanifest`・`icon-*.png`・`apple-touch-icon.png` | ホーム画面に置いたときの名前とアイコン |
 | `icons/` | ゲームごとのアイコン（自前のアイコンがないゲーム用） |
-| `tools/update-enseki.sh` | えんせきよけの最新版（画像も）を `../enseki/` に写し、相手の写真（ビールよけの `face.jpg`）を入れる |
+| `tools/update-enseki.sh` | えんせきよけの最新版（画像と立体モデルも）を `../enseki/` に写し、相手の写真（ビールよけの `face.jpg`）を入れる |
 
 ## ゲームの足し方
 

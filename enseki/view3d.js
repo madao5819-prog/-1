@@ -21,6 +21,23 @@ window.createView3D = function (THREE, G, canvas) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 0.6, 12, 6000);
 
+  // ---------- 作り込んだモデル（models/） ----------
+  // models/*.js が window.MODELS に登録した形を使う。部品をまとめて、描く回数を減らしてから渡す。
+  // 読めなかったときは null を返すので、呼ぶ側は簡単な形で代わりに描く
+  const baker = window.createBaker ? window.createBaker(THREE) : null;
+  function model(name, keep = []) {
+    const make = window.MODELS && window.MODELS[name];
+    if (!make || !baker) return null;
+    try {
+      const g = baker.bake(make(THREE), { small: true, keep });
+      g.traverse(o => { if (o.isMesh) o.castShadow = !o.material.transparent; });
+      return g;
+    } catch (e) {
+      console.warn('モデルを使えませんでした', name, e);
+      return null;
+    }
+  }
+
   // ---------- 空・光（ステージごと） ----------
   // top/low: 空の上と地平線の色（地平線の色は、遠くのかすみの色でもある） / sun: 日ざし / amb: まわりの明るさ
   // ridge: 遠くの影（city 街・hill 山） / disc: 空に浮かぶもの / stars: 星の濃さ / beam: ヘッドライト
@@ -215,6 +232,45 @@ window.createView3D = function (THREE, G, canvas) {
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const light = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });   // 窓あかりなど、自分で光るもの
 
+  // ---------- 道ばたの部品（作り込んだ家・木・お店など） ----------
+  // 同じ部品は、いくつ並べても 1 回でまとめて描く（InstancedMesh）。影は近くの物だけに付ける
+  const props = window.createProps ? window.createProps(THREE, scene, baker) : null;
+  let placing = null;   // 作りかけのタイルに置く部品
+  // 置けたら true。モデルがないときは false を返すので、呼ぶ側が簡単な形で描く
+  function put(name, x, y, d, { s = 1, w = s, h = s, l = s, turn = 0 } = {}) {
+    if (!props || !props.has(name)) return false;
+    // 標識の手前には物を置かない（置いたことにして、簡単な形も出さない）
+    for (const q of G.signs) if (d > q.d - 110 && d < q.d + 30) { const e = G.edgeAt(q.d), sx = e.l > W - e.r ? e.l - 40 : e.r + 40; if (Math.abs(x - sx) < 80) return true; }
+    placing.push({ name, x: x - W / 2, y, z: -d, w, h, l, turn });
+    return true;
+  }
+  // 大きな 1 点もの（鳥居・ゴールの門など）。同じ形を使い回し、beams の中身だけは近づくと透けて消える
+  const bigs = {};
+  function putBig(group, name, x, y, d, { w = 1, h = 1, l = 1, turn = 0 } = {}) {
+    if (!(name in bigs)) bigs[name] = model(name, ['legs', 'beams']);
+    const g = bigs[name];
+    if (!g) return false;
+    g.position.set(0, 0, 0); g.scale.set(1, 1, 1); g.updateMatrixWorld(true);
+    const place = new THREE.Matrix4().compose(new THREE.Vector3(x - W / 2, y, -d), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(w, h, l));
+    g.traverse(o => {
+      if (!o.isMesh) return;
+      let beam = false;
+      for (let q = o; q; q = q.parent) beam = beam || q.name === 'beams';
+      const mat = beam ? o.material.clone() : o.material;
+      if (beam) mat.transparent = true;
+      const m = new THREE.Mesh(o.geometry, mat);
+      m.matrixAutoUpdate = false;
+      m.matrix.multiplyMatrices(place, o.matrixWorld);
+      m.castShadow = o.castShadow;
+      m.userData.shared = true;
+      if (beam) { m.userData.arch = d; m.userData.clear = o.material.opacity; }
+      group.add(m);
+    });
+    return true;
+  }
+  // 道のほうを向かせる（正面が +Z のモデルを、左の並びなら右へ、右の並びなら左へ）
+  const facing = side => -side * Math.PI / 2;
+
   // ---------- 道の外の景色 ----------
   const LAND = {
     town: ['#c3ceb0', '#bcc8a8'], road: ['#83b268', '#7cab61'], school: ['#a2cc82', '#9bc67b'], sea: ['#ecd9a4', '#e8d49d'],
@@ -291,6 +347,7 @@ window.createView3D = function (THREE, G, canvas) {
   }
   function torii(S, group, d) {
     const e = G.edgeAt(d), a = e.l - 26, b = e.r + 26, m = (a + b) / 2, w = b - a, red = '#d8452e';
+    if (putBig(group, 'torii', m, LAND_H, d, { w: w / 200 })) return;
     for (const x of [a, b]) { S.cyl(x, LAND_H, d, 7, 5.5, 112, red, 9); S.cyl(x, LAND_H, d, 9, 8.5, 9, '#33302e', 9); }
     arch(group, d, A => {
       A.box(m, 92, d, w + 14, 7, 7, red);
@@ -306,6 +363,14 @@ window.createView3D = function (THREE, G, canvas) {
     S.box(x - side * 0.6, y + 9.4, d + 8, 1.4, 1.4, 4, '#e7b14a');
   }
 
+  // 部品の名前と、もとの高さ
+  const TREES = { tree: ['tree_round', 44], ginkgo: ['tree_ginkgo', 50], cedar: ['tree_cedar', 90], cherry: ['tree_cherry', 54] };
+  const HOUSES = ['house_a', 'house_b', 'house_c', 'house_d'], SHOPS = ['shop_bakery', 'shop_green', 'shop_fish', 'shop_ramen', 'shop_cafe'];
+  const TALL = { bldg_office: 130, bldg_glass: 170, bldg_hotel: 150, bldg_dept: 110, night_tower: 170, night_apartment: 110, night_neon: 90 };
+  // コースに出てくる順。タイトル画面のあいだに、この順で作っておく
+  const PROP_ORDER = ['bldg_hotel', 'bldg_office', 'tree_round', 'hedge', 'bench', ...HOUSES, 'pole', 'postbox', 'lamp', 'tree_ginkgo', 'cone', 'flowerbed', ...SHOPS, 'vending', 'bldg_glass', 'bldg_dept', 'busstop',
+    'guardrail', 'streetsign', 'tree_cedar', 'tree_palm', 'umbrella', 'beach_house', 'surfboard', 'beach_ball', 'yacht', 'lighthouse', 'night_apartment', 'night_neon', 'night_tower', 'lamp_night', 'night_tokyo',
+    'lantern', 'komainu', 'moon_crater', 'moon_rock_a', 'moon_rock_b', 'moon_crystal', 'moon_rabbit', 'moon_palace', 'magpie', 'tree_cherry'];
   function* scenery(S, L, group, d0, d1) {
     // 48px ごとに、左右へ手前から奥へ並べる
     for (let k = Math.ceil(d0 / 48); k * 48 < d1; k++) {
@@ -320,66 +385,88 @@ window.createView3D = function (THREE, G, canvas) {
         const h = n => hash(k * 7.3 + side * 1.9 + n * 31.7);
         const near = side < 0 ? e.l - 11 : e.r + 11, tall = side < 0 ? l - 11 : r + 11;
         const X = (from, off) => from + side * off;
+        const T = facing(side), pick = (list, n) => list[Math.floor(h(n) * 997) % list.length];
+        // 木・街灯：モデルがあればそれを、なければ簡単な形を置く
+        const Tree = (x, dd, size, kind) => put(TREES[kind][0], x, y, dd, { s: size / TREES[kind][1], turn: h(77) * 6.28 }) || tree(S, x, y, dd, size, kind);
+        const Lamp = lit => put(lit ? 'lamp_night' : 'lamp', X(near, 9), y, d, { turn: T }) || lamp(S, L, X(near, 9), y, d, lit);
+        const Bldg = (x, size, n, list) => { const m = pick(list, n); return put(m, x, y, d, { s: 1.05, h: size / (TALL[m] || 120), turn: T }) || building(S, L, x, y, d, size, h(n), key === 'night'); };
         if (key === 'town') {
           if (i === 0) {
-            if (k % 3 === 0) building(S, L, X(tall, 90 + h(1) * 30), y, d, 60 + h(2) * 50, h(3), false);
-            if (k % 3 === 1) tree(S, X(tall, 26), y, d, 40, 'tree');
+            if (k % 3 === 0) Bldg(X(tall, 90 + h(1) * 30), 90 + h(2) * 50, 3, ['bldg_hotel', 'bldg_office']);
+            if (k % 3 === 1) Tree(X(tall, 26), d, 44, 'tree');
+            if (k % 3 === 2) put('hedge', X(near, 12), y, d);
+            if (k % 6 === 2) put('bench', X(near, 26), y, d, { turn: T });
           } else if (i === 3) {
-            if (k % 2 === 0) shop(S, X(tall, 42), y, d, h(1));
-            if (k % 4 === 1) lamp(S, L, X(near, 9), y, d, false);
-            if (k % 3 === 0) building(S, L, X(tall, 150 + h(4) * 40), y, d, 80 + h(5) * 60, h(6), false);
+            if (k % 2 === 0) put(pick(SHOPS, 1), X(tall, 44), y, d, { s: 1.4, turn: T }) || shop(S, X(tall, 42), y, d, h(1));
+            else if (h(12) < 0.4) put(pick(['vending', 'postbox', 'pole'], 13), X(near, 10), y, d, { turn: T });
+            if (k % 4 === 1) Lamp(false);
+            if (k % 3 === 0) Bldg(X(tall, 150 + h(4) * 40), 100 + h(5) * 60, 6, ['bldg_hotel', 'bldg_office']);
           } else if (i === 4) {
-            if (k % 2 === 0) building(S, L, X(tall, 62 + h(1) * 16), y, d, 90 + h(2) * 110, h(3), false);
-            if (k % 2 === 1 && h(4) < 0.6) tree(S, X(near, 14), y, d, 34, 'tree');
-            if (k % 3 === 0) building(S, L, X(tall, 190 + h(7) * 60), y, d, 150 + h(8) * 120, h(9), false);
+            if (k % 2 === 0) Bldg(X(tall, 62 + h(1) * 16), 100 + h(2) * 90, 3, ['bldg_office', 'bldg_glass', 'bldg_hotel', 'bldg_dept']);
+            if (k % 2 === 1) { if (h(4) < 0.6) Tree(X(near, 14), d, 38, 'ginkgo'); else if (h(4) < 0.8) put('busstop', X(near, 18), y, d, { turn: T }); else Lamp(false); }
+            if (k % 3 === 0) Bldg(X(tall, 190 + h(7) * 60), 150 + h(8) * 110, 9, ['bldg_glass', 'bldg_office']);
           } else {
-            if (k % 2 === 0) house(S, X(tall, 48 + h(1) * 16), y, d, 30 + h(2) * 14, h(3));
-            else if (h(4) < 0.6) tree(S, X(tall, 26 + h(5) * 30), y, d, 34 + h(6) * 16, 'tree');
-            if (k % 3 === 0) house(S, X(tall, 150 + h(7) * 50), y, d, 34 + h(8) * 20, h(9));
-            if (k % 5 === 2) lamp(S, L, X(near, 9), y, d, false);
-            // 生け垣
-            if (h(10) < 0.5) S.box(X(near, 10), y, d, 9, 9, 40, '#6aa257', '#7ab566');
+            if (k % 2 === 0) put(pick(HOUSES, 3), X(tall, 48 + h(1) * 12), y, d, { s: 1.1 + h(2) * 0.15, turn: T }) || house(S, X(tall, 48 + h(1) * 16), y, d, 30 + h(2) * 14, h(3));
+            else if (h(4) < 0.6) Tree(X(tall, 26 + h(5) * 30), d, 38 + h(6) * 16, 'tree');
+            else if (h(4) < 0.8) put('pole', X(near, 10), y, d, { turn: T });
+            if (k % 3 === 0) put(pick(HOUSES, 9), X(tall, 150 + h(7) * 50), y, d, { s: 1.2 + h(8) * 0.2, turn: T }) || house(S, X(tall, 150 + h(7) * 50), y, d, 34 + h(8) * 20, h(9));
+            if (k % 5 === 2) Lamp(false);
+            if (h(10) < 0.5 && !put('hedge', X(near, 10), y, d)) S.box(X(near, 10), y, d, 9, 9, 40, '#6aa257', '#7ab566');
+            else if (h(10) > 0.95) put('postbox', X(near, 10), y, d, { turn: T });
           }
         } else if (key === 'road' || key === 'school') {
           const mount = i === 7;
-          for (let n = 0; n < (mount ? 3 : 2); n++) if (h(n) < 0.7) tree(S, X(tall, 26 + n * 60 + h(n + 5) * 40), y, d + h(n + 9) * 30, 40 + h(n + 2) * 34, mount ? 'cedar' : 'tree');
+          for (let n = 0; n < (mount ? 3 : 2); n++) if (h(n) < 0.7) Tree(X(tall, 26 + n * 60 + h(n + 5) * 40), d + h(n + 9) * 30, 42 + h(n + 2) * 34, mount ? 'cedar' : h(n + 4) < 0.3 ? 'ginkgo' : 'tree');
           if (mount && k % 4 === 0) S.cyl(X(tall, 330 + h(3) * 90), y - 10, d, 170, 0, 190 + h(4) * 90, '#5d8a57', 6);
-          if (key === 'road' && k % 1 === 0) { S.box(X(near, 7), y, d, 2.4, 13, 2.4, '#e9ecef'); S.box(X(near, 7), y + 9, d + 24, 2, 5, 48, '#f6f7f8'); }
-          if (key === 'school' && k % 2 === 0) { S.cyl(X(near, 10), y, d, 5, 1.2, 15, '#f07a2b', 7, '#fff'); S.cyl(X(near, 10), y + 6, d, 3.7, 2.9, 3, '#ffffff', 7); }
+          if (key === 'road' && !put('guardrail', X(near, 7), y, d + 24, { turn: side > 0 ? Math.PI : 0 })) { S.box(X(near, 7), y, d, 2.4, 13, 2.4, '#e9ecef'); S.box(X(near, 7), y + 9, d + 24, 2, 5, 48, '#f6f7f8'); }
+          if (key === 'road' && k % 12 === 5 && side < 0) put('streetsign', X(near, 20), y, d);
+          if (key === 'school' && k % 2 === 0 && !put('cone', X(near, 10), y, d)) { S.cyl(X(near, 10), y, d, 5, 1.2, 15, '#f07a2b', 7, '#fff'); S.cyl(X(near, 10), y + 6, d, 3.7, 2.9, 3, '#ffffff', 7); }
+          if (key === 'school' && k % 4 === 1) put('flowerbed', X(near, 12), y, d);
         } else if (key === 'sea') {
           if (side > 0) {
             if (k % 3 === 0) { // ヤシの木
               const x = X(tall, 34 + h(1) * 40);
-              S.cyl(x, y, d, 4, 2.6, 62, '#a77a4f', 6);
-              for (let a = 0; a < 7; a++) { const t = a / 7 * 6.283, p = S.at(x, y + 62, d); S.tri(p, S.at(x + Math.cos(t) * 30, y + 52, d + Math.sin(t) * 30), S.at(x + Math.cos(t + 0.5) * 22, y + 62, d + Math.sin(t + 0.5) * 22), color('#3f9a58')); }
+              if (!put('tree_palm', x, y, d, { s: 0.9 + h(6) * 0.25, turn: h(5) * 6.28 })) {
+                S.cyl(x, y, d, 4, 2.6, 62, '#a77a4f', 6);
+                for (let a = 0; a < 7; a++) { const t = a / 7 * 6.283, p = S.at(x, y + 62, d); S.tri(p, S.at(x + Math.cos(t) * 30, y + 52, d + Math.sin(t) * 30), S.at(x + Math.cos(t + 0.5) * 22, y + 62, d + Math.sin(t + 0.5) * 22), color('#3f9a58')); }
+              }
             }
-            if (k % 4 === 1) { const x = X(tall, 60 + h(2) * 60); S.cyl(x, y, d, 1, 1, 26, '#fff', 5); S.cyl(x, y + 20, d, 24, 0, 11, at(['#ff7a6b', '#4fb0e0', '#ffd15c'], h(3)), 8); }
-          } else if (k % 6 === 0) { // ヨット
-            const x = X(tall, 260 + h(4) * 260);
-            S.box(x, -4, d, 12, 6, 34, '#ffffff', '#d8a26a');
-            S.tri(S.at(x, 2, d + 12), S.at(x, 2, d - 14), S.at(x, 58, d + 6), color('#fff8ec'));
+            if (k % 4 === 1) { const x = X(tall, 70 + h(2) * 60); if (!put('umbrella', x, y, d, { turn: h(3) * 6.28 })) { S.cyl(x, y, d, 1, 1, 26, '#fff', 5); S.cyl(x, y + 20, d, 24, 0, 11, at(['#ff7a6b', '#4fb0e0', '#ffd15c'], h(3)), 8); } }
+            if (k % 12 === 6) put('beach_house', X(tall, 130), y, d, { turn: T });
+            if (k % 5 === 2) put(pick(['surfboard', 'beach_ball'], 8), X(near, 30 + h(9) * 20), y, d, { turn: h(4) * 6.28 });
+          } else {
+            if (k % 6 === 0) { // ヨット
+              const x = X(tall, 260 + h(4) * 260);
+              if (!put('yacht', x, -5, d, { turn: h(5) * 2 - 1 })) { S.box(x, -4, d, 12, 6, 34, '#ffffff', '#d8a26a'); S.tri(S.at(x, 2, d + 12), S.at(x, 2, d - 14), S.at(x, 58, d + 6), color('#fff8ec')); }
+            }
+            if (k % 40 === 20) put('lighthouse', X(tall, 210), -5, d);
           }
         } else if (key === 'night') {
-          if (k % 2 === 0) building(S, L, X(tall, 64 + h(1) * 30), y, d, 50 + h(2) * 90, h(3), true);
-          if (k % 3 === 0) building(S, L, X(tall, 200 + h(4) * 90), y, d, 120 + h(5) * 150, h(6), true);
-          if (k % 4 === 1) lamp(S, L, X(near, 9), y, d, true);
+          if (k % 2 === 0) Bldg(X(tall, 64 + h(1) * 30), 70 + h(2) * 80, 3, ['night_apartment', 'night_neon', 'night_tower']);
+          if (k % 3 === 0) Bldg(X(tall, 200 + h(4) * 90), 130 + h(5) * 130, 6, ['night_tower', 'night_apartment']);
+          if (k % 40 === 17 && side > 0) put('night_tokyo', X(tall, 330), y, d);
+          if (k % 4 === 1) Lamp(true);
         } else if (key === 'izumo') {
-          for (let n = 0; n < 3; n++) if (h(n) < 0.85) tree(S, X(tall, 34 + n * 52 + h(n + 5) * 26), y, d + h(n + 9) * 30, 70 + h(n + 2) * 50, 'cedar');
-          if (k % 3 === 0) stoneLantern(S, L, X(near, 13), y, d);
+          for (let n = 0; n < 3; n++) if (h(n) < 0.85) Tree(X(tall, 34 + n * 52 + h(n + 5) * 26), d + h(n + 9) * 30, 76 + h(n + 2) * 44, 'cedar');
+          if (k % 3 === 0) put('lantern', X(near, 13), y, d, { turn: T }) || stoneLantern(S, L, X(near, 13), y, d);
+          if (k % 14 === 7) put('komainu', X(near, 24), y, d, { turn: T * 0.6 });
         } else if (key === 'moon') {
-          if (h(1) < 0.6) S.cyl(X(near, 40 + h(2) * 120), y - 3, d, 20 + h(3) * 26, 15 + h(3) * 20, 7, '#8b8fa0', 10, '#71758a');
-          if (h(4) < 0.35) S.box(X(tall, 70 + h(5) * 190), y, d, 24 + h(6) * 26, 22 + h(7) * 34, 24, '#b4b9c9', '#c6cbd9', 0.55);
-          if (k % 9 === 0) { // うさぎ
+          if (h(1) < 0.6 && !put('moon_crater', X(near, 62 + h(2) * 120), y, d, { s: 0.6 + h(3) * 0.7, turn: h(8) * 6.28 })) S.cyl(X(near, 40 + h(2) * 120), y - 3, d, 20 + h(3) * 26, 15 + h(3) * 20, 7, '#8b8fa0', 10, '#71758a');
+          if (h(4) < 0.35 && !put(pick(['moon_rock_a', 'moon_rock_b', 'moon_crystal'], 6), X(tall, 60 + h(5) * 170), y, d, { s: 0.8 + h(7) * 0.7, turn: h(9) * 6.28 })) S.box(X(tall, 70 + h(5) * 190), y, d, 24 + h(6) * 26, 22 + h(7) * 34, 24, '#b4b9c9', '#c6cbd9', 0.55);
+          if (k % 26 === 13) put('moon_palace', X(tall, 170), y, d, { s: 1.3, turn: T * 0.55 });
+          if (k % 9 === 0 && !put('moon_rabbit', X(near, 28), y, d, { turn: T * 0.6 })) { // うさぎ
             const x = X(near, 26);
             S.ball(x, y + 8, d, 8, '#ffffff', 0.9); S.ball(x, y + 19, d - 3, 5.5, '#ffffff');
             for (const q of [-2.4, 2.4]) S.box(x + q, y + 23, d - 3, 2.2, 11, 2, '#ffffff', '#ffc2d2');
           }
         } else if (key === 'plaza') {
-          if (k % 2 === 0) tree(S, X(near, 30), y, d, 52, 'cherry');
-          if (k % 3 === 0) building(S, L, X(near, 150), y, d, 90 + h(1) * 70, h(2), false);
-          if (k % 4 === 1) S.box(X(near, 12), y, d, 10, 7, 30, '#a8734a', '#c08a5c');
+          if (k % 2 === 0) Tree(X(near, 30), d, 58, 'cherry');
+          if (k % 3 === 0) Bldg(X(near, 150), 100 + h(1) * 60, 2, ['bldg_hotel', 'bldg_office']);
+          if (k % 4 === 1 && !put('bench', X(near, 14), y, d, { turn: T })) S.box(X(near, 12), y, d, 10, 7, 30, '#a8734a', '#c08a5c');
+          if (k % 4 === 3) put('flowerbed', X(near, 12), y, d);
         }
       }
+      if (key === 'izumo' && k % 24 === 12) { const f = r + 11 + 190; putBig(group, 'shrine', f, y, d, { turn: -0.7 }); }
       if (key === 'izumo' && k % 11 === 0 && d - stageStart[i] > 60) torii(S, group, d);
       yield;
     }
@@ -450,6 +537,7 @@ window.createView3D = function (THREE, G, canvas) {
   function* buildTile(k) {
     const d0 = k * TILE, d1 = d0 + TILE;
     const S = new Shape3(d0), L = new Shape3(d0), group = new THREE.Group();
+    placing = group.userData.props = [];
     // 縁石のしましま（12px ごと）と、道の曲がり角・ステージの境目で区切る
     const cuts = new Set([d0, d1, ...[...stageStart, GOAL_D - 40].filter(d => d > d0 && d < d1)]);
     for (let d = d0; d < d1; d += 12) cuts.add(d);
@@ -498,7 +586,7 @@ window.createView3D = function (THREE, G, canvas) {
     }
     for (const [x, d, key] of bits) (key === 'milky' ? L : S).quad(S.at(x, 0.3, d), S.at(x + 2, 0.3, d), S.at(x + 2, 0.3, d + 5), S.at(x, 0.3, d + 5), cc(key === 'milky' ? '#cfd0ff' : STYLES[key].bit3d));
     // 天の川：橋のふちに、かささぎが並ぶ
-    for (let d = Math.ceil(d0 / 36) * 36; d < d1; d += 36) if (G.styleKeyAt(d) === 'milky') { const e = G.edgeAt(d); magpie(S, e.l - 6, CURB_H, d, -1); magpie(S, e.r + 6, CURB_H, d + 10, 1); }
+    for (let d = Math.ceil(d0 / 36) * 36; d < d1; d += 36) if (G.styleKeyAt(d) === 'milky') { const e = G.edgeAt(d); for (const [x, dd, k] of [[e.l - 6, d, -1], [e.r + 6, d + 10, 1]]) put('magpie', x, CURB_H, dd, { turn: k < 0 ? 0.6 : -0.6 }) || magpie(S, x, CURB_H, dd, k); }
     yield;
     for (const o of G.islands) { const s = o.kind === 'rect' ? o.d0 : o.cd - o.rad; if (s >= d0 && s < d1) block(S, L, o); }
     for (const s of G.signs) if (s.d >= d0 && s.d < d1) {
@@ -510,7 +598,7 @@ window.createView3D = function (THREE, G, canvas) {
       group.add(sp);
     }
     if (d0 <= GOAL_D && GOAL_D < d1) goalLine(S, group);
-    if (d0 <= GOAL_D + 400 && GOAL_D + 400 < d1) clockTower(S, L);
+    if (d0 <= GOAL_D + 400 && GOAL_D + 400 < d1) clockTower(S, L, group);
     yield* scenery(S, L, group, d0, d1);
     stageStart.forEach((s, i) => { if (s >= d0 && s < d1) roadName(group, i); });
     yield;
@@ -523,14 +611,17 @@ window.createView3D = function (THREE, G, canvas) {
   function goalLine(S, group) {
     for (let i = 0; i < 34; i++) for (let j = 0; j < 3; j++) S.box(G.PLAZA_L + 5 + i * 10, 0, GOAL_D + 5 + j * 10, 10, 0.6, 10, (i + j) % 2 ? '#26282e' : '#ffffff');
     // ゴールの門と風船
+    if (putBig(group, 'balloon_arch', W / 2, 0, GOAL_D + 15, { w: (G.PLAZA_R - G.PLAZA_L + 8) / 348 })) return;
     for (const x of [G.PLAZA_L - 4, G.PLAZA_R + 4]) {
       S.cyl(x, 0, GOAL_D + 15, 4, 4, 96, '#ff7aa8', 8);
       for (let q = 0; q < 5; q++) S.ball(x + (q % 2 ? 9 : -9), 70 + q * 9, GOAL_D + 15, 9, ['#ffd34d', '#7cc8e8', '#ff8fc8', '#ffffff', '#6ad18a'][q]);
     }
     arch(group, GOAL_D + 15, A => A.box(W / 2, 94, GOAL_D + 15, G.PLAZA_R - G.PLAZA_L + 14, 13, 4, '#ff7aa8'));
   }
-  function clockTower(S, L) {
+  function clockTower(S, L, group) {
     const d = GOAL_D + 400, x = W / 2;
+    for (const k of [-1, 1]) putBig(group, 'fountain', x + k * 112, 0, d - 10);
+    if (putBig(group, 'clock_tower', x, 0, d)) return;
     S.box(x, 0, d, 78, 9, 78, '#cdbb98', '#ddcdac');
     S.box(x, 9, d, 46, 118, 46, '#c98a5b');
     for (const q of [-1, 1]) for (const r of [-1, 1]) S.box(x + q * 22, 9, d + r * 22, 7, 122, 7, '#f3e3c6');
@@ -552,6 +643,11 @@ window.createView3D = function (THREE, G, canvas) {
 
   // ---------- 車（水色のコンパクトカー。背が高く、ボンネットが短い 5 ドア） ----------
   function makeCar() {
+    const g = model('car', ['body', 'tail', 'spin', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']);
+    if (g) {
+      const wheels = ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'].map(n => ({ w: g.getObjectByName(n), spin: g.getObjectByName(n).getObjectByName('spin') }));
+      return { car: g, body: g.getObjectByName('body'), wheels, tail: g.getObjectByName('tail').material };
+    }
     const car = new THREE.Group(), body = new THREE.Group();
     car.add(body);
     const m = (c, extra) => new THREE.MeshPhongMaterial({ color: c, shininess: 24, specular: '#1d262b', ...extra });
@@ -616,8 +712,12 @@ window.createView3D = function (THREE, G, canvas) {
   scene.add(carBase);
 
   // ---------- 待っている相手 ----------
-  const partner = new THREE.Group(), arm = new THREE.Group();
-  {
+  const partner = new THREE.Group(), waiting = model('partner', ['body', 'arm', 'head']);
+  const arm = waiting ? waiting.getObjectByName('arm') : new THREE.Group();
+  partner.scale.setScalar(1.35);
+  partner.position.set(0, 0, -(GOAL_D + 300));
+  if (waiting) { waiting.scale.setScalar(0.88); partner.add(waiting); }
+  else {
     const add = (g, c, x, y, z, to = partner) => { const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); m.castShadow = true; to.add(m); return m; };
     for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(1.7, 1.7, 9, 8), '#f4c7a1', s * 3, 4.5, 0); add(new THREE.BoxGeometry(3.6, 2.4, 6), '#b04a5a', s * 3, 1.2, 1); }
     add(new THREE.CylinderGeometry(4.6, 10.5, 17, 14), '#ff8fb1', 0, 16, 0);
@@ -630,15 +730,14 @@ window.createView3D = function (THREE, G, canvas) {
     add(new THREE.SphereGeometry(2.2, 8, 8), '#f4c7a1', 0, 14.5, 0, arm);
     arm.position.set(5, 22, 0);
     partner.add(arm);
-    partner.scale.setScalar(1.35);
-    partner.position.set(0, 0, -(GOAL_D + 300));
   }
   scene.add(partner);
   // 写真があるときは、顔のところに丸く出す
   const faceMat = new THREE.SpriteMaterial({ transparent: true });
   const face = new THREE.Sprite(faceMat);
   face.scale.set(26, 26, 1);
-  face.position.set(0, 33, 9);
+  if (waiting) { const q = waiting.getObjectByName('head').position; face.position.set(q.x * 0.88, q.y * 0.88, q.z * 0.88 + 13); }
+  else face.position.set(0, 33, 9);
   face.visible = false;
   partner.add(face);
   let faceNow = null, bossNow = null;
@@ -666,7 +765,9 @@ window.createView3D = function (THREE, G, canvas) {
 
   // ---------- ビールおやじと軽トラ ----------
   const ball = (r, w = 18, h = 14) => new THREE.SphereGeometry(r, w, h);
+  const mugModel = model('mug');
   function makeMug() {
+    if (mugModel) return mugModel.clone();
     const g = new THREE.Group(), lam = c => new THREE.MeshLambertMaterial({ color: c });
     const add = (geo, c, x, y, z) => { const m = new THREE.Mesh(geo, lam(c)); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
     add(new THREE.CylinderGeometry(6.4, 5.8, 13, 14), '#f5a81c', 0, 0, 0);
@@ -678,27 +779,33 @@ window.createView3D = function (THREE, G, canvas) {
   // 写真は、夜のステージでも顔がわかるように少し光らせる
   const photoMat = new THREE.MeshLambertMaterial({ color: '#b8b8b8', emissive: '#6a6a6a' });
   const boss = new THREE.Group(), throwArm = new THREE.Group(), bossHead = new THREE.Group(), drawnHead = new THREE.Group(), photoHead = new THREE.Group(), bossMan = new THREE.Group();
+  const plain = new THREE.Group(), bands = [];   // plain：衣装のモデルがないときの体 / bands：そのときの、ねじりはちまき
   {
     const lam = c => new THREE.MeshLambertMaterial({ color: c });
     const add = (to, geo, c, x, y, z) => { const m = new THREE.Mesh(geo, lam(c)); m.position.set(x, y, z); m.castShadow = true; to.add(m); return m; };
     const bx = (w, h, l) => new THREE.BoxGeometry(w, h, l);
     // 軽トラ（前が奥、荷台が手前）
-    add(boss, bx(46, 26, 26), '#f3f5f6', 0, 22, -36);
-    add(boss, bx(42, 11, 20), '#2b3f50', 0, 36, -35);
-    add(boss, bx(44, 3, 22), '#f3f5f6', 0, 43, -35);
-    add(boss, bx(48, 4, 62), '#cfd6da', 0, 13, 7);
-    for (const x of [-23, 23]) add(boss, bx(2.6, 10, 62), '#f3f5f6', x, 19, 7);
-    add(boss, bx(48, 10, 2.6), '#f3f5f6', 0, 19, 37);
-    for (const x of [-20, 20]) add(boss, bx(5, 4, 1), '#ff3b3b', x, 12.5, 38);
-    for (const x of [-20, 20]) for (const z of [-32, 22]) { const w = add(boss, new THREE.CylinderGeometry(7.5, 7.5, 6, 16), '#23262b', x, 7.5, z); w.rotation.z = Math.PI / 2; }
-    // ビールだる
-    for (const [x, z] of [[-14, -10], [14, -10]]) { add(boss, new THREE.CylinderGeometry(7, 7, 15, 14), '#b9c2c8', x, 22, z); add(boss, new THREE.CylinderGeometry(7.4, 7.4, 2, 14), '#8b959c', x, 26, z); }
+    const truck = model('truck');
+    if (truck) boss.add(truck);
+    else {
+      add(boss, bx(46, 26, 26), '#f3f5f6', 0, 22, -36);
+      add(boss, bx(42, 11, 20), '#2b3f50', 0, 36, -35);
+      add(boss, bx(44, 3, 22), '#f3f5f6', 0, 43, -35);
+      add(boss, bx(48, 4, 62), '#cfd6da', 0, 13, 7);
+      for (const x of [-23, 23]) add(boss, bx(2.6, 10, 62), '#f3f5f6', x, 19, 7);
+      add(boss, bx(48, 10, 2.6), '#f3f5f6', 0, 19, 37);
+      for (const x of [-20, 20]) add(boss, bx(5, 4, 1), '#ff3b3b', x, 12.5, 38);
+      for (const x of [-20, 20]) for (const z of [-32, 22]) { const w = add(boss, new THREE.CylinderGeometry(7.5, 7.5, 6, 16), '#23262b', x, 7.5, z); w.rotation.z = Math.PI / 2; }
+      // ビールだる
+      for (const [x, z] of [[-14, -10], [14, -10]]) { add(boss, new THREE.CylinderGeometry(7, 7, 15, 14), '#b9c2c8', x, 22, z); add(boss, new THREE.CylinderGeometry(7.4, 7.4, 2, 14), '#8b959c', x, 26, z); }
+    }
     // おやじ：青いはっぴ、つるつる頭、ねじりはちまき、ひげ
     boss.add(bossMan);
     bossMan.position.set(0, 15, 12);
-    add(bossMan, new THREE.CylinderGeometry(9.5, 13, 25, 16), '#2f63b5', 0, 13, 0);
-    add(bossMan, bx(4, 24, 1.5), '#ffffff', 0, 13, 12).rotation.x = -0.14;
-    add(bossMan, new THREE.CylinderGeometry(12.6, 13, 3.4, 16), '#e0392f', 0, 7, 0);
+    bossMan.add(plain);
+    add(plain, new THREE.CylinderGeometry(9.5, 13, 25, 16), '#2f63b5', 0, 13, 0);
+    add(plain, bx(4, 24, 1.5), '#ffffff', 0, 13, 12).rotation.x = -0.14;
+    add(plain, new THREE.CylinderGeometry(12.6, 13, 3.4, 16), '#e0392f', 0, 7, 0);
     bossMan.add(bossHead);
     bossHead.position.set(0, 38, 0);
     const skin = '#f6bf97', hair = '#33231b';
@@ -714,8 +821,9 @@ window.createView3D = function (THREE, G, canvas) {
     add(drawnHead, ball(4), '#ee8671', 0, -2.6, 17.6);
     add(drawnHead, ball(4.8), '#8a1f1c', 0, -11, 12.6).scale.set(1.25, 0.7, 0.6);
     add(drawnHead, bx(8, 1.8, 1), '#ffffff', 0, -9.4, 15.8);
-    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, q = add(drawnHead, bx(5.8, 4.4, 3), i % 2 ? '#e0392f' : '#ffffff', Math.sin(a) * 15.4, 9.4, Math.cos(a) * 15.4); q.rotation.y = a; q.rotation.z = 0.1; }
-    for (const k of [-1, 1]) { const q = add(drawnHead, bx(8, 3, 2), '#ffffff', 18, 10 + k * 3, 4); q.rotation.z = k * 0.6; }
+    for (const h of [drawnHead, photoHead]) { const g = new THREE.Group(); h.add(g); bands.push(g); }
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, q = add(bands[0], bx(5.8, 4.4, 3), i % 2 ? '#e0392f' : '#ffffff', Math.sin(a) * 15.4, 9.4, Math.cos(a) * 15.4); q.rotation.y = a; q.rotation.z = 0.1; }
+    for (const k of [-1, 1]) { const q = add(bands[0], bx(8, 3, 2), '#ffffff', 18, 10 + k * 3, 4); q.rotation.z = k * 0.6; }
     bossHead.add(drawnHead, photoHead);
     // 写真の頭：丸い頭の前半分に、写真を正面から映すように貼る。後ろと上は髪、ねじりはちまきは写真の上のふち
     const R = 23, front = new THREE.SphereGeometry(R, 40, 30, 0, Math.PI), at = front.attributes.position, uv = front.attributes.uv;
@@ -727,37 +835,65 @@ window.createView3D = function (THREE, G, canvas) {
     back.castShadow = true;
     photoHead.add(f, back, top);
     for (const k of [-1, 1]) add(photoHead, ball(5), '#dba488', k * (R - 0.4), -2, -1).scale.set(0.6, 1.15, 0.9);
-    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, q = add(photoHead, bx(6, 4.6, 3), i % 2 ? '#e0392f' : '#ffffff', Math.sin(a) * 15.6, 18.2, Math.cos(a) * 15.6); q.rotation.y = a; q.rotation.z = 0.1; }
-    for (const k of [-1, 1]) { const q = add(photoHead, bx(9, 3, 2), '#ffffff', 18.5, 19 + k * 3, 3); q.rotation.z = k * 0.6; }
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, q = add(bands[1], bx(6, 4.6, 3), i % 2 ? '#e0392f' : '#ffffff', Math.sin(a) * 15.6, 18.2, Math.cos(a) * 15.6); q.rotation.y = a; q.rotation.z = 0.1; }
+    for (const k of [-1, 1]) { const q = add(bands[1], bx(9, 3, 2), '#ffffff', 18.5, 19 + k * 3, 3); q.rotation.z = k * 0.6; }
     photoHead.position.y = 5;
     photoHead.visible = false;
     // 左手は腰、右手で投げる
-    const l = add(bossMan, new THREE.CylinderGeometry(3.4, 3, 16, 10), '#2f63b5', -13.6, 15, 1); l.rotation.z = -0.55;
-    add(bossMan, ball(3.6), skin, -17.8, 8.4, 2);
+    const l = add(plain, new THREE.CylinderGeometry(3.4, 3, 16, 10), '#2f63b5', -13.6, 15, 1); l.rotation.z = -0.55;
+    add(plain, ball(3.6), skin, -17.8, 8.4, 2);
     throwArm.position.set(11, 22, 0);
     add(throwArm, new THREE.CylinderGeometry(3.4, 3.4, 17, 10), '#2f63b5', 0, 7, 0);
     add(throwArm, ball(3.8), skin, 0, 16.5, 0);
     const mug = makeMug(); mug.position.set(0, 24, 0); throwArm.add(mug);
-    bossMan.add(throwArm);
+    plain.add(throwArm);
     boss.scale.setScalar(1.12);
     boss.visible = false;
   }
+  // 場所ごとの衣装。首から下・投げる腕・かぶりものの 3 つに分かれている
+  const SUITS = { 3: 'suit_matsuri', 5: 'suit_road', 8: 'suit_beach', 10: 'suit_shrine' };
+  const suits = {};
+  for (const [stage, name] of Object.entries(SUITS)) {
+    const g = model(name, ['torso', 'throwArm', 'headgear']);
+    if (!g) continue;
+    const arm = g.getObjectByName('throwArm'), cap = g.getObjectByName('headgear'), mug = makeMug();
+    mug.position.set(0, 24, 0);
+    arm.add(mug);
+    bossMan.add(g);
+    bossHead.add(cap);
+    cap.position.set(0, 5, 0);   // 頭の中心
+    suits[stage] = { g, arm, cap };
+  }
+  let wearing = null;
+  function dress(stage) {
+    wearing = suits[stage] || Object.values(suits)[0] || null;
+    plain.visible = !wearing;
+    for (const b of bands) b.visible = !wearing;
+    for (const q of Object.values(suits)) q.g.visible = q.cap.visible = q === wearing;
+    // 絵の顔は少し小さいので、かぶりものに合わせて大きくする
+    drawnHead.scale.setScalar(wearing ? 1.35 : 1);
+    drawnHead.position.y = wearing ? 5 : 0;
+  }
+  dress(3);
+
   const bossShadow = flat(74, 120, softTex, { opacity: 0.75 });
   scene.add(boss, bossShadow);
   const flying = [makeMug(), makeMug(), makeMug(), makeMug()];
   for (const m of flying) { m.scale.setScalar(1.45); m.visible = false; scene.add(m); }
 
+  let dressed = null;
   function updateBoss(t) {
     const b = G.boss;
     boss.visible = bossShadow.visible = !!b;
     if (b) {
+      if (b.zone !== dressed) { dressed = b.zone; dress(b.zone.stage); }
       const z = -(G.pd + G.BOSS_AHEAD);
       boss.position.set(b.x - W / 2, b.lift, z);
       boss.rotation.set(b.phase === 'go' ? 0.35 : 0, 0, b.phase === 'throw' ? Math.cos(b.t * 2.1) * -0.05 : 0);
       bossMan.position.y = 15 + Math.abs(Math.sin(t * 9)) * 2;
       bossHead.rotation.set(Math.sin(t * 9) * 0.05, Math.sin(t * 2.3) * 0.12, Math.sin(t * 5) * 0.08);
       // 投げる直前に振りかぶって、手前へ振り下ろす
-      throwArm.rotation.set(-0.35 + (b.arm > 0 ? Math.sin(b.arm * Math.PI) * 1.9 : 0), 0, -0.3);
+      (wearing ? wearing.arm : throwArm).rotation.set(-0.35 + (b.arm > 0 ? Math.sin(b.arm * Math.PI) * 1.9 : 0), 0, -0.3);
       bossShadow.position.set(b.x - W / 2, 0.8, z);
       bossShadow.material.opacity = 0.75 * clamp(1 - b.lift / 400, 0.1, 1);
     }
@@ -803,23 +939,24 @@ window.createView3D = function (THREE, G, canvas) {
   let world = -1, buildMax = 0, making = null;   // making：作りかけのタイル
   function drop(group) {
     scene.remove(group);
-    group.traverse(o => { if (o.geometry && o.type === 'Mesh') o.geometry.dispose(); if (o.material && o.material !== solid && o.material !== light) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    group.traverse(o => { if (o.userData.shared) { if (o.userData.arch !== undefined) o.material.dispose(); return; } if (o.geometry && o.type === 'Mesh') o.geometry.dispose(); if (o.material && o.material !== solid && o.material !== light) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
   }
   function updateTiles() {
     if (world !== G.worldId) {
       world = G.worldId;
       for (const g of tiles.values()) drop(g);
       tiles.clear();
+      if (props) props.dirty = true;
       making = null;
       for (const g of hearts.values()) dropHeart(g);
       hearts.clear();
       cam.ready = false;
     }
     const first = Math.floor((G.pd - 380) / TILE), last = Math.floor((G.pd + FAR) / TILE);
-    for (const [k, g] of tiles) if (k < first) { drop(g); tiles.delete(k); }
+    for (const [k, g] of tiles) if (k < first) { drop(g); tiles.delete(k); if (props) props.dirty = true; }
     for (const g of tiles.values()) for (const m of g.children) {
       if (m.userData.arch === undefined) continue;
-      m.material.opacity = clamp((m.userData.arch - G.pd - 10) / 130, 0, 1);
+      m.material.opacity = clamp((m.userData.arch - G.pd - 10) / 130, 0, 1) * (m.userData.clear ?? 1);
       m.visible = m.material.opacity > 0.01;
     }
     // 走っているあいだは 1 コマに 3 ミリ秒ずつ作って、カクつかないようにする
@@ -832,7 +969,7 @@ window.createView3D = function (THREE, G, canvas) {
         making = { k, steps: buildTile(k) };
       }
       const r = making.steps.next();
-      if (r.done) { tiles.set(making.k, r.value); making = null; }
+      if (r.done) { tiles.set(making.k, r.value); making = null; if (props) props.dirty = true; }
     }
     if (slice < Infinity) buildMax = Math.max(buildMax, performance.now() - t0);
   }
@@ -969,6 +1106,7 @@ window.createView3D = function (THREE, G, canvas) {
       const t = performance.now() / 1000;
       moveCamera(dt, G.state === 'play');
       updateTiles();
+      if (props) { props.update(tiles.values(), -G.pd); if (G.state !== 'play') props.prepare(PROP_ORDER); }
       updateSky();
       updateCar(dt);
       updateHearts(t);

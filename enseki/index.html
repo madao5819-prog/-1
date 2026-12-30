@@ -297,6 +297,16 @@
 </div>
 
 <script src="vendor/three.min.js"></script>
+<script src="models/bake.js"></script>
+<script src="models/props.js"></script>
+<script src="models/car.js"></script>
+<script src="models/suit_matsuri.js"></script>
+<script src="models/trees.js"></script>
+<script src="models/houses.js"></script>
+<script src="models/shops.js"></script>
+<script src="models/buildings.js"></script>
+<script src="models/night.js"></script>
+<script src="models/street.js"></script>
 <script src="view3d.js"></script>
 <script>
 (() => {
@@ -339,19 +349,19 @@
   // ---------- ステージ ----------
   // speed: 速さ / gap: 最小すき間 / sec: 長さ（秒） / pats: しかけの出やすさ / beer: ビールおやじが出る長さ（秒）
   const STAGES = [
-    { name: '出発', speed: 150, gap: 80, sec: 4, maxW: 340, style: 'town', pats: { stops: 1 } },
-    { name: '住宅街', speed: 175, gap: 60, sec: 5, maxW: 200, style: 'town', pats: { curve: 2, narrow: 1 } },
-    { name: '通学路', speed: 195, gap: 50, sec: 6, maxW: 220, style: 'town', pats: { curve: 1, notch: 1, narrow: 1, hurdle: 2 } },
-    { name: '商店街', speed: 215, gap: 44, sec: 6, maxW: 240, style: 'town', beer: 3.6, pats: { island: 2, notch: 1, curve: 1 } },
-    { name: '駅前', speed: 235, gap: 40, sec: 7, maxW: 300, style: 'town', pats: { roundabout: 2, island: 1, curve: 1, hurdle: 1 } },
-    { name: '国道', speed: 260, gap: 38, sec: 7, maxW: 300, style: 'road', beer: 3.6, pats: { median: 3, curve: 1, notch: 1 } },
-    { name: '教習所の思い出', speed: 270, gap: 38, sec: 8, maxW: 210, style: 'school', pats: { crank: 2, scurve: 2 } },
-    { name: '峠', speed: 290, gap: 36, sec: 8, maxW: 190, style: 'road', pats: { hairpin: 3, curve: 1, narrow: 1, hurdle: 2 } },
-    { name: '海沿い', speed: 305, gap: 34, sec: 9, maxW: 240, style: 'sea', beer: 4.2, pats: { slalom: 3, curve: 1, notch: 1 } },
-    { name: '夜景の丘', speed: 320, gap: 32, sec: 9, maxW: 260, style: 'night', pats: { slalom: 1, crank: 1, hairpin: 1, island: 1, median: 1, notch: 1, hurdle: 2 } },
-    { name: '出雲', speed: 345, gap: 30, sec: 10, maxW: 300, style: 'izumo', beer: 4.4, pats: { gates: 3, scurve: 1, slalom: 1, hurdle: 1 } },
-    { name: '月の都', speed: 365, gap: 28, sec: 10, maxW: 320, style: 'moon', pats: { scatter: 3, roundabout: 1, crank: 1, hurdle: 1 } },
-    { name: 'かささぎの橋', speed: 384, gap: 28, sec: 12, maxW: 170, style: 'milky', pats: { bridge: 3, slalom: 1, hairpin: 1, crank: 1, hurdle: 1 } },
+    { name: '出発', speed: 150, gap: 80, sec: 3, maxW: 340, style: 'town', pats: { stops: 1 } },
+    { name: '住宅街', speed: 175, gap: 60, sec: 3.5, maxW: 200, style: 'town', pats: { curve: 2, narrow: 1 } },
+    { name: '通学路', speed: 195, gap: 50, sec: 4, maxW: 220, style: 'town', pats: { curve: 1, notch: 1, narrow: 1, hurdle: 2 } },
+    { name: '商店街', speed: 215, gap: 44, sec: 4.5, maxW: 240, style: 'town', beer: 2.6, pats: { island: 2, notch: 1, curve: 1 } },
+    { name: '駅前', speed: 235, gap: 40, sec: 4.5, maxW: 300, style: 'town', pats: { roundabout: 2, island: 1, curve: 1, hurdle: 1 } },
+    { name: '国道', speed: 260, gap: 38, sec: 4.5, maxW: 300, style: 'road', beer: 2.6, pats: { median: 3, curve: 1, notch: 1 } },
+    { name: '教習所の思い出', speed: 270, gap: 38, sec: 5, maxW: 210, style: 'school', pats: { crank: 2, scurve: 2 } },
+    { name: '峠', speed: 290, gap: 36, sec: 5, maxW: 190, style: 'road', pats: { hairpin: 3, curve: 1, narrow: 1, hurdle: 2 } },
+    { name: '海沿い', speed: 305, gap: 34, sec: 5, maxW: 240, style: 'sea', beer: 2.8, pats: { slalom: 3, curve: 1, notch: 1 } },
+    { name: '夜景の丘', speed: 320, gap: 33, sec: 5, maxW: 260, style: 'night', pats: { slalom: 1, crank: 1, hairpin: 1, island: 1, median: 1, notch: 1, hurdle: 2 } },
+    { name: '出雲', speed: 345, gap: 32, sec: 5.5, maxW: 300, style: 'izumo', beer: 3, pats: { gates: 3, scurve: 1, slalom: 1, hurdle: 1 } },
+    { name: '月の都', speed: 365, gap: 31, sec: 5.5, maxW: 320, style: 'moon', pats: { scatter: 3, roundabout: 1, crank: 1, hurdle: 1 } },
+    { name: 'かささぎの橋', speed: 384, gap: 31, sec: 6, maxW: 170, style: 'milky', pats: { bridge: 3, slalom: 1, hairpin: 1, crank: 1, hurdle: 1 } },
   ];
   const steerOf = i => 340 + i * 10;   // 横に動く最高速（px/秒）
   const stageStart = [];
@@ -679,7 +689,7 @@
     // 駐車場の車止め
     stops(c, P) {
       c.shape(120, W / 2, P.maxW);
-      blockRows(c, P, 'stop', 44, 16, 2 + (rand() * 2 | 0), 150, 220);
+      blockRows(c, P, 'stop', 44, 16, 2, 210, 270);   // 走り出してすぐなので、間隔をあけて 2 列だけ
       c.go(60);
     },
     // 参道の灯籠
@@ -851,7 +861,7 @@
       c.shape(150, W / 2, Math.min(P.maxW, 320));
       c.go(runFor(P, 60));
       const len = rnd(380, 520);
-      const n = 4 + (rand() * 4 | 0);
+      const n = 3 + (rand() * 3 | 0);
       const placed = [];
       // 前後に近い（100px 以内）2 つの縁石の間は、車が余裕で通れる幅か、すき間なしにする。
       // 100px は、車の長さ（48px）と、ターボ中に横へ動き出すまでに進む距離（0.08 秒で 44px）から決めた。
@@ -1181,7 +1191,7 @@
 
   // ---------- ベスト記録 ----------
   // best：これまで全部の記録 / today：今日のコースの記録（日付が変わったら新しくする）
-  const COURSE_VER = 3;   // 道の作り方を変えたら 1 増やす（今日のコースの道が変わるので、今日の記録も新しくする）
+  const COURSE_VER = 4;   // 道の作り方を変えたら 1 増やす（今日のコースの道が変わるので、今日の記録も新しくする）
   function loadRecord(name) {
     let r = null;
     try { r = JSON.parse(load(name)); } catch (_) {}
@@ -1196,6 +1206,8 @@
   const dayLabel = day => day.split('-').slice(1).join('/');
   let best = loadRecord('best');
   let today = loadRecord('today');
+  // コースの長さが変わったら、前のタイムとは比べられないので、自己ベストも新しくする（クリア回数は残す）
+  if (best.ver !== COURSE_VER) Object.assign(best, { ver: COURSE_VER, time: null, progress: 0, laps: [] });
   function checkDay() {
     if (today.day !== dayNow() || today.ver !== COURSE_VER) today = { day: dayNow(), ver: COURSE_VER, time: null, progress: 0, clears: 0, laps: [] };
   }
