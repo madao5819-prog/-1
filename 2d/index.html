@@ -1557,14 +1557,28 @@
     ctx.closePath();
   }
 
+  // 白いふち付きの文字。ふちを毎コマ描くと重いので、一度描いた絵を使い回す
+  const textSprites = new Map();
   function outlinedText(text, x, y, size, fill, align = 'center') {
     ctx.font = `bold ${size}px sans-serif`;
     ctx.textAlign = align;
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#fff';
-    ctx.strokeText(text, x, y);
-    ctx.fillStyle = fill;
-    ctx.fillText(text, x, y);
+    const t = ctx.getTransform(), k = Math.hypot(t.a, t.b) || 1;
+    const key = [text, size, fill, align, ctx.textBaseline, ctx.lineJoin, k].join('|');
+    let s = textSprites.get(key);
+    if (!s) {
+      if (textSprites.size > 60) textSprites.clear();
+      const w = ctx.measureText(text).width + 16, h = size * 2 + 16;
+      const c = document.createElement('canvas');
+      c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+      const p = c.getContext('2d');
+      s = { c, w: c.width / k, h: c.height / k, dx: align === 'center' ? w / 2 : align === 'right' ? w - 8 : 8, dy: size * 1.25 + 8 };
+      p.scale(k, k);
+      p.font = ctx.font; p.textAlign = align; p.textBaseline = ctx.textBaseline; p.lineJoin = ctx.lineJoin;
+      p.lineWidth = 5; p.strokeStyle = '#fff'; p.strokeText(text, s.dx, s.dy);
+      p.fillStyle = fill; p.fillText(text, s.dx, s.dy);
+      textSprites.set(key, s);
+    }
+    ctx.drawImage(s.c, x - s.dx, y - s.dy, s.w, s.h);
   }
 
   // 神様エリアの背景（バッカス：ワイン色の夜／オロチ：暗い沼／素戔嗚尊：嵐の夜）
